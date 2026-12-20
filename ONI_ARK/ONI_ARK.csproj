@@ -1,7 +1,14 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
         <TargetFramework>netstandard2.1</TargetFramework>
+        <Version>1.11.0</Version>
+        <!-- A public checkout has only the two verified network manifests.
+             Local developers with complete assets retain the offline build. -->
+        <ArkOnline Condition="'$(ArkOnline)' == '' and !Exists('..\local\recruit\scenery\fittings.png')">true</ArkOnline>
+        <IndexPath>Manifests\index.tsv</IndexPath>
+        <RosterPath>Manifests\roster.tsv</RosterPath>
+        <RosterPath Condition="'$(ArkOnline)' != 'true' and Exists('..\local\recruit\roster.tsv')">..\local\recruit\roster.tsv</RosterPath>
         <ImplicitUsings>disable</ImplicitUsings>
         <Nullable>disable</Nullable>
         <DebugSymbols>true</DebugSymbols>
@@ -9,10 +16,27 @@
         <MSBuildEnableWorkloadResolver>false</MSBuildEnableWorkloadResolver>
     </PropertyGroup>
 
+    <PropertyGroup Condition="'$(ArkOnline)' == 'true'">
+        <DefineConstants>$(DefineConstants);ARK_ONLINE</DefineConstants>
+        <OutputPath>bin/Online/</OutputPath>
+        <IntermediateOutputPath>obj/Online/</IntermediateOutputPath>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(ArkOnline)' == 'true'">
+        <EmbeddedResource Include="$(IndexPath)" LogicalName="ONI_ARK.index" />
+    </ItemGroup>
     <ItemGroup>
+        <EmbeddedResource Include="..\local\build\char_150_snakek\legs.bin"
+                          Condition="'$(ArkOnline)' != 'true' and Exists('..\local\build\char_150_snakek\legs.bin')"
+                          LogicalName="ONI_ARK.legs" />
+        <EmbeddedResource Include="$(RosterPath)"
+                          LogicalName="ONI_ARK.roster" />
+        <EmbeddedResource Condition="'$(ArkOnline)' != 'true'" Include="..\local\recruit\rigs\*.bin"
+                          LogicalName="ONI_ARK.legs.%(Filename)" />
         <Reference Include="0Harmony">
             <HintPath>..\lib\0Harmony.dll</HintPath>
         </Reference>
+        <EmbeddedResource Condition="'$(ArkOnline)' != 'true'" Include="..\local\recruit\scenery\desert.png;..\local\recruit\scenery\clouds.png;..\local\recruit\scenery\cabins.png;..\local\recruit\scenery\fittings.png" LogicalName="ONI_ARK.scenery.%(Filename)%(Extension)" />
+        <Compile Remove="ArkTerminal.cs" />
         <Reference Include="Assembly-CSharp">
             <HintPath>..\lib\Assembly-CSharp.dll</HintPath>
         </Reference>
@@ -44,7 +68,7 @@
             <CopyToOutputDirectory>Always</CopyToOutputDirectory>
         </None>
     </ItemGroup>
-    <Target Name="DeployMod" AfterTargets="Build">
+    <Target Name="DeployMod" AfterTargets="Build" Condition="'$(DeployMod)' != 'false' and '$(ArkOnline)' != 'true'">
         <PropertyGroup>
             <ModDeployDir>$(USERPROFILE)\Documents\Klei\OxygenNotIncluded\mods\Dev\ONI_ARK</ModDeployDir>
         </PropertyGroup>
@@ -59,4 +83,11 @@
         <Copy SourceFiles="$(ProjectDir)mod_info.yaml" DestinationFolder="$(ModDeployDir)" />
 
     </Target>
+    <PropertyGroup Condition="'$(SeaRun)' == 'true' And '$(ONIManaged)' == ''">
+        <ONIManaged>$(USERPROFILE)/scoop/apps/steam/current/steamapps/common/OxygenNotIncluded/OxygenNotIncluded_Data/Managed</ONIManaged>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(SeaRun)' == 'true'">
+        <Compile Include="../tools/SeaTrial.cs;../tools/SeaOrders.cs;../tools/SeaBoot.cs;../tools/SeaDockOrders.cs;../tools/SeaRailOrders.cs;../tools/SeaLogicOrders.cs;../tools/SeaRecruit.cs;../tools/SeaProcessOrders.cs;../tools/SeaWildOrders.cs;../tools/SeaMaintain.cs;../tools/SeaRooms.cs;../tools/SeaStress.cs;../tools/SeaLab.cs;../tools/SeaLabIndustry.cs;../tools/SeaLabPorts.cs" />
+        <Reference Include="UnityEngine.ScreenCaptureModule"><HintPath>$(ONIManaged)/UnityEngine.ScreenCaptureModule.dll</HintPath></Reference>
+    </ItemGroup>
 </Project>

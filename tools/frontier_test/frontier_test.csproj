@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../ONI_ARK/ArkRoute.cs" Link="ArkRoute.cs"/>
+    <Compile Include="../../ONI_ARK/ArkOverlays.cs" Link="ArkOverlays.cs"/>
+    <Compile Include="../../ONI_ARK/ArkMeter.cs" Link="ArkMeter.cs"/>
+    <Compile Include="../../ONI_ARK/ArkVisuals.cs" Link="ArkVisuals.cs"/>
+    <Compile Include="../../ONI_ARK/ArkGlide.cs" Link="ArkGlide.cs"/>
+    <Compile Include="../../ONI_ARK/Frontier.cs" Link="Frontier.cs"/>
+    <Compile Include="../../ONI_ARK/Landship.cs" Link="Landship.cs"/>
+    <Compile Include="../../ONI_ARK/ArkPlan.cs" Link="ArkPlan.cs"/>
+    <Compile Include="../../ONI_ARK/ArkFittings.cs" Link="ArkFittings.cs"/>
+    <Compile Include="../../ONI_ARK/ArkTransit.cs" Link="ArkTransit.cs"/>
+    <Compile Include="../../ONI_ARK/ArkCloud.cs" Link="ArkCloud.cs"/>
+    <Compile Include="../../ONI_ARK/ArkMotion.cs" Link="ArkMotion.cs"/>
+    <Compile Include="../../ONI_ARK/ArkNetworks.cs" Link="ArkNetworks.cs"/>
+    <Compile Include="../../ONI_ARK/ArkSystems.cs" Link="ArkSystems.cs"/>
+    <Compile Include="../../ONI_ARK/ArkProvision.cs" Link="ArkProvision.cs"/>
+    <Compile Include="../../ONI_ARK/ArkDock.cs" Link="ArkDock.cs"/>
+    <Compile Include="../../ONI_ARK/ArkRecall.cs" Link="ArkRecall.cs"/>
+    <Compile Include="../../ONI_ARK/ArkFuel.cs" Link="ArkFuel.cs"/>
+    <Compile Include="../../ONI_ARK/ArkSurface.cs" Link="ArkSurface.cs"/>
+  </ItemGroup>
+</Project>

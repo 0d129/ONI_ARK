@@ -367,31 +367,46 @@ FodyWeavers.xsd
 # godot files
 # Godot 4.x Specific
 # ------------------
-.godot/                # Contains imported assets, cache, and internal metadata
+.godot/
 
 # Godot 3.x Specific (Keep if you use older versions)
 # ------------------
-.import/               # Re-imported assets cache
-export_preset.cfg      # Contains export configurations (can contain sensitive keys)
+.import/
+export_preset.cfg
 
 # General Editor & Temp Files
 # ---------------------------
-*.tmp                  # Temporary files
-*.log                  # Log files
-*.gdignore             # Files Godot should ignore internally
-data_*/                # Android/Web export data folders
+*.tmp
+*.log
+*.gdignore
+data_*/
 
 # Mono/C# Specific
 # ----------------
-.mono/                 # Mono-specific build artifacts
-bin/                   # Compiled C# binaries
-obj/                   # Intermediate C# build files
-*.csproj               # MSBuild project files (Optional: keep if you want shared settings)
-*.sln                  # Visual Studio solution files (Optional)
+.mono/
+bin/
+obj/
+*.csproj
+*.sln
 
 # OS/Tool Generated
 # -----------------
 .DS_Store              # macOS metadata
 Thumbs.db              # Windows thumbnail cache
-.vscode/               # VS Code local settings
-.idea/                 # JetBrains local settings
+.vscode/
+.idea/
+
+# Generated local previews and proprietary game materials
+/local/
+/ONI_ARK/Resources/chara_template/*.png
+!ONI_ARK/ONI_ARK.csproj
+__pycache__/
+*.pyc
+
+!tools/ikcli/ikcli.csproj
+
+!tools/recruit_test/recruit_test.csproj
+!tools/frontier_test/frontier_test.csproj
+/ONI_ARK/Art/landship.png
+
+!tools/cache_test/cache_test.csproj

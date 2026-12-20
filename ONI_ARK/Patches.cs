@@ -1,262 +1,140 @@
-﻿using Database;
+using System.Collections.Generic;
+using System.Reflection;
+using Database;
 using HarmonyLib;
 using Klei.AI;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
-using System.Reflection;
 
 namespace ONI_ARK
 {
-    public class Patches
+    [HarmonyPatch(typeof(Db), nameof(Db.Initialize))]
+    public static class Patches
     {
-        [HarmonyPatch(typeof(Db))]
-        [HarmonyPatch("Initialize")]
-        public class Db_Initialize_Patch
+        internal const string Animation = "char_150_snakek_kanim";
+        internal const int Skin = 1150;
+        private const string PersonalityKey = "MY_UNIQUE_DUPE_001";
+
+        private static readonly Dictionary<KAnim.Build,int> Builds = new Dictionary<KAnim.Build,int>();
+        internal static int Id(KAnim.Build build) =>
+            build != null && Builds.TryGetValue(build,out var id) ? id : 0;
+
+        public static void Postfix()
         {
-            public static void Prefix()
+            var db = Db.Get();
+            Builds.Clear();
+            Recruitment.Reset();
+            var template = db.Personalities.GetPersonalityFromNameStringKey("Meep");
+            if (template == null) return;
+            var s = db.AccessorySlots;
+            var parts = new Dictionary<string, AccessorySlot>
             {
-                Debug.Log("Cuora execute before Db.Initialize!");
-                
-                
+                { "headshape", s.HeadShape }, { "mouth", s.Mouth }, { "eyes", s.Eyes },
+                { "belt", s.Belt }, { "neck", s.Neck }, { "hair", s.Hair },
+                { "hat_hair", s.HatHair }, { "cuff", s.Cuff }, { "foot", s.Foot },
+                { "hand_paint", s.Hand }, { "pelvis", s.Pelvis }, { "leg", s.Leg },
+                { "leg_skin", s.LegSkin }, { "torso", s.Body }, { "arm_sleeve", s.Arm },
+                { "arm_lower_sleeve", s.ArmLower }, { "arm_upper", s.ArmUpperSkin },
+                { "arm_lower", s.ArmLowerSkin }
+            };
+
+            // CharacterContainer indexes this map directly. A missing outfit ID
+            // intentionally selects the character's own default clothing.
+            var outfits = typeof(CharacterContainer).GetField("defaultShirtIdxToDefaultOutfitID",
+                BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null) as Dictionary<int, string>;
+            if (outfits == null)
+            {
+                Debug.LogWarning("[ONI_ARK] Unsupported outfit selector, skipping registration.");
+                return;
             }
-
-
-            public static void LoadSymbol(KAnimFile customKanim, string name, AccessorySlot slot)
+            bool Register(int skin, string animation, string key, string display, bool recruit)
             {
-                HashCache.Get().Add(name);
-                KAnim.Build.Symbol myCustomSymbol = customKanim.GetData().build.GetSymbol(name);
-                if (myCustomSymbol == null)
+                if (db.Personalities.GetPersonalityFromNameStringKey(key) != null) return false;
+                var anim = Assets.GetAnim(animation);
+                if (anim == null || anim.GetData()?.build == null) return false;
+                ArkTextures.Attach(animation,anim.mod);
+                // Validate the entire set before publishing any accessories.
+                var build = anim.GetData().build;
+                foreach (var part in parts)
                 {
-                    Debug.LogWarning($"在 kanim 中没有找到名为 {name} 的 Symbol！请检查你打包的贴图和 scml 文件名。");
-                    return;
-                }
-
-                Accessory myCustomShape = new Accessory(
-                    id: name,
-                    parent: Db.Get().Accessories,
-                    slot: slot,
-                    batchSource: customKanim.batchTag,
-                    symbol: myCustomSymbol,
-                    animFile: customKanim
-                );
-                slot.accessories.Add(myCustomShape);
-                Db.Get().Accessories.Add(myCustomShape);
-            }
-
-
-            public static void Postfix()
-            {
-                Debug.Log("Cuora execute after Db.Initialize!");
-                string kanimName = "char_150_snakek_kanim";
-                KAnimFile customKanim = Assets.GetAnim(kanimName); 
-                if (customKanim == null)
-                {
-                    Debug.LogWarning("未找到自定义 Kanim，皮肤可能加载失败。");
-                    return;
-                }
- 
-                LoadSymbol(customKanim, "headshape_1150", Db.Get().AccessorySlots.HeadShape);
-                LoadSymbol(customKanim, "mouth_1150", Db.Get().AccessorySlots.Mouth);
-                LoadSymbol(customKanim, "eyes_1150", Db.Get().AccessorySlots.Eyes);
-                LoadSymbol(customKanim, "belt_1150", Db.Get().AccessorySlots.Belt);
-                LoadSymbol(customKanim, "neck_1150", Db.Get().AccessorySlots.Neck);
-                LoadSymbol(customKanim, "hair_1150", Db.Get().AccessorySlots.Hair);
-                LoadSymbol(customKanim, "hat_hair_1150", Db.Get().AccessorySlots.HatHair);
-                LoadSymbol(customKanim, "cuff_1150", Db.Get().AccessorySlots.Cuff);
-                LoadSymbol(customKanim, "foot_1150", Db.Get().AccessorySlots.Foot);
-                LoadSymbol(customKanim, "hand_paint_1150", Db.Get().AccessorySlots.Hand);
-                LoadSymbol(customKanim, "pelvis_1150", Db.Get().AccessorySlots.Pelvis);
-                LoadSymbol(customKanim, "leg_1150", Db.Get().AccessorySlots.Leg);
-                LoadSymbol(customKanim, "leg_skin_1150", Db.Get().AccessorySlots.LegSkin);
-                
-                LoadSymbol(customKanim, "torso_1150", Db.Get().AccessorySlots.Body);
-                LoadSymbol(customKanim, "arm_sleeve_1150", Db.Get().AccessorySlots.Arm);
-                LoadSymbol(customKanim, "arm_lower_1150", Db.Get().AccessorySlots.ArmLower);
-                LoadSymbol(customKanim, "arm_upper_1150", Db.Get().AccessorySlots.ArmUpperSkin);
-                LoadSymbol(customKanim, "arm_lower_sleeve_1150", Db.Get().AccessorySlots.ArmLowerSkin);
-
-                // 1. 找一个“替身”。我们从数据库里抓取"Meep"（米普）作为外观模板
-                Personality template = Db.Get().Personalities.GetPersonalityFromNameStringKey("Meep");
-
-                List<Personality> all_persona = Db.Get().Personalities.GetStartingPersonalities();
-                for (int i = 0; i < all_persona.Count; i++)
-                {
-                    Debug.Log(all_persona[i].nameStringKey);
-                    Debug.Log(all_persona[i].description);
-                    all_persona[i].startingMinion = false;
-                }
-
-                if (template == null)
-                {
-                    Debug.Log("Cannot find Meep as a persona!");
-                    return; // 安全检查
-                }
-
-                Debug.Log($"当前模板的 headShape: {template.headShape}");
-                Debug.Log($"当前模板的 mouth: {template.mouth}");
-                Debug.Log($"当前模板的 neck: {template.neck}");
-                Debug.Log($"当前模板的 eyes: {template.eyes}");
-                Debug.Log($"当前模板的 hair: {template.hair}");
-                Debug.Log($"当前模板的 body: {template.body}");
-                Debug.Log($"当前模板的 belt: {template.belt}");
-                Debug.Log($"当前模板的 cuff: {template.cuff}");
-                Debug.Log($"当前模板的 foot: {template.foot}");
-                Debug.Log($"当前模板的 hand: {template.hand}");
-                Debug.Log($"当前模板的 pelvis: {template.pelvis}");
-                Debug.Log($"当前模板的 leg: {template.leg}");
-                Debug.Log($"当前模板的 arm_skin: {template.arm_skin}");
-                Debug.Log($"当前模板的 leg_skin: {template.leg_skin}");
-                Debug.Log($"当前模板的 speech_mouth: {template.speech_mouth}");
-                
-                // 0xDE96C08C 是十六进制，C# 中可以直接赋值给 int
-                int targetHash = unchecked((int)0xDE96C08C);
-
-                // 调用 HashCache 获取原始字符串
-                string result = HashCache.Get().Get(targetHash);
-
-                if (!string.IsNullOrEmpty(result))
-                {
-                    Debug.Log($"找到符号名: {result}");
-                }
-                else
-                {
-                    Debug.Log("HashCache 中没有这个哈希值的记录。");
-                }
-                
-                // 使用反射读取 HashCache 的私有成员
-                var field = typeof(HashCache).GetField("hashes", BindingFlags.NonPublic | BindingFlags.Instance);
-                var dict = (Dictionary<int, string>)field.GetValue(HashCache.Get());
-                File.WriteAllLines("hashes.txt", dict.Select(kv => $"{kv.Key:X8} : {kv.Value}"));
-
-                // 利用反射获取 CharacterContainer 类的私有静态字典 defaultShirtIdxToDefaultOutfitID
-                FieldInfo fieldOutfit = typeof(CharacterContainer).GetField(
-                    "defaultShirtIdxToDefaultOutfitID", 
-                    BindingFlags.NonPublic | BindingFlags.Static
-                );
-                if (fieldOutfit != null)
-                {
-                    // 获取到那个静态 Dictionary 的实例 (因为是 static，所以传 null)
-                    var dictOutfit = (Dictionary<int, string>)fieldOutfit.GetValue(null);
-    
-                    // 如果没有 1150，就把你的 1150 和对应的默认衣服字符串塞进去避开检查崩盘
-                    if (!dictOutfit.ContainsKey(1150))
+                    string name = part.Key + "_" + skin;
+                    HashCache.Get().Add(name);
+                    if (build.GetSymbol(name) == null || part.Value.Lookup(name) != null)
                     {
-                        dictOutfit[1150] = "1150"; 
-                        Debug.Log("成功利用反射将 1150 写入 defaultShirtIdxToDefaultOutfitID 字典。");
+                        Debug.LogWarning("[ONI_ARK] Missing or conflicting accessory " + name);
+                        return false;
                     }
                 }
-                else
+
+                if (!outfits.ContainsKey(skin))
+                    outfits.Add(skin, skin.ToString());
+
+                foreach (var part in parts)
                 {
-                    Debug.LogWarning("反射获取 defaultShirtIdxToDefaultOutfitID 失败！");
+                    string name = part.Key + "_" + skin;
+                    var accessory = new Accessory(id: name, parent: db.Accessories, slot: part.Value,
+                        batchSource: anim.batchTag, symbol: build.GetSymbol(name), animFile: anim);
+                    part.Value.accessories.Add(accessory);
+                    // Db.Initialize has already collected ResourceTable. Save
+                    // loads resolve ResourceRef by GUID there, not via slots.
+                    if(accessory.Guid!=null)db.ResourceTable.Add(accessory);
+                    db.Accessories.Add(accessory);
                 }
-                
-                // 2. 使用你查到的构造函数实例化自定义小人
-                Personality myCustomDupe1 = new Personality(
-                    name_string_key: "MY_UNIQUE_DUPE_001", // 内部唯一ID，建议全大写且不包含空格
-                    name: "测试小人-阿尔法1", // 选人界面和游戏中实际显示的中文/英文名字
-                    Gender: template.genderStringKey, // 借用性别标签
-                    PersonalityType: template.personalityType, // 借用性格类型
-                    StressTrait: template.stresstrait, // 压力反应（如：破坏狂）
-                    JoyTrait: template.joyTrait, // 喜悦反应（如：气球艺术家）
-                    StickerType: template.stickerType,
-                    CongenitalTrait: template.congenitaltrait, // 先天天赋
 
-                    // 以下外观部位全部借用模板的整数ID (ID对应了材质图集中的部件)
-                    headShape: 1150,
-                    mouth: 1150,
-                    neck: 1150,
-                    eyes: 1150,
-                    hair: 1150,
-                    body: 1150,
-                    belt: 1150,
-                    cuff: 1150,
-                    foot: 1150,
-                    hand: 1150,
-                    pelvis: 1150,
-                    leg: 1150,
-                    arm_skin: template.arm_skin,
-                    leg_skin: template.leg_skin,
-
-                    // 剩余配置
-                    description: "这是一个带有自定义名字的测试复制人，目前借用了米普的身体！",
-                    isStartingMinion: true, // 关键点：true 才能在开局选人界面刷出来
-                    graveStone: template.graveStone, // 死亡后的墓碑样式
-                    model: template.model, // 实体模型标签 (通常是 Minion)
-                    SpeechMouth: template.speech_mouth // 说话时的嘴型动画索引
-                );
-                Personality myCustomDupe2 = new Personality(
-                    name_string_key: "MY_UNIQUE_DUPE_002", // 内部唯一ID，建议全大写且不包含空格
-                    name: "测试小人-阿尔法2", // 选人界面和游戏中实际显示的中文/英文名字
-                    Gender: template.genderStringKey, // 借用性别标签
-                    PersonalityType: template.personalityType, // 借用性格类型
-                    StressTrait: template.stresstrait, // 压力反应（如：破坏狂）
-                    JoyTrait: template.joyTrait, // 喜悦反应（如：气球艺术家）
-                    StickerType: template.stickerType,
-                    CongenitalTrait: template.congenitaltrait, // 先天天赋
-
-                    // 以下外观部位全部借用模板的整数ID (ID对应了材质图集中的部件)
-                    headShape: template.headShape,
-                    mouth: template.mouth, // 注意：字段名可能是 mouthShape，这里对应你构造函数的 mouth 参数
-                    neck: template.neck,
-                    eyes: template.eyes,
-                    hair: template.hair,
-                    body: template.body,
-                    belt: template.belt,
-                    cuff: template.cuff,
-                    foot: template.foot,
-                    hand: template.hand,
-                    pelvis: template.pelvis,
-                    leg: template.leg,
-                    arm_skin: template.arm_skin,
-                    leg_skin: template.leg_skin,
-
-                    // 剩余配置
-                    description: "这是一个带有自定义名字的测试复制人，目前借用了米普的身体！",
-                    isStartingMinion: true, // 关键点：true 才能在开局选人界面刷出来
-                    graveStone: template.graveStone, // 死亡后的墓碑样式
-                    model: template.model, // 实体模型标签 (通常是 Minion)
-                    SpeechMouth: template.speech_mouth // 说话时的嘴型动画索引
-                );
-                Personality myCustomDupe3 = new Personality(
-                    name_string_key: "MY_UNIQUE_DUPE_003", // 内部唯一ID，建议全大写且不包含空格
-                    name: "测试小人-阿尔法3", // 选人界面和游戏中实际显示的中文/英文名字
-                    Gender: template.genderStringKey, // 借用性别标签
-                    PersonalityType: template.personalityType, // 借用性格类型
-                    StressTrait: template.stresstrait, // 压力反应（如：破坏狂）
-                    JoyTrait: template.joyTrait, // 喜悦反应（如：气球艺术家）
-                    StickerType: template.stickerType,
-                    CongenitalTrait: template.congenitaltrait, // 先天天赋
-
-                    // 以下外观部位全部借用模板的整数ID (ID对应了材质图集中的部件)
-                    headShape: template.headShape,
-                    mouth: template.mouth, // 注意：字段名可能是 mouthShape，这里对应你构造函数的 mouth 参数
-                    neck: template.neck,
-                    eyes: template.eyes,
-                    hair: template.hair,
-                    body: template.body,
-                    belt: template.belt,
-                    cuff: template.cuff,
-                    foot: template.foot,
-                    hand: template.hand,
-                    pelvis: template.pelvis,
-                    leg: template.leg,
-                    arm_skin: template.arm_skin,
-                    leg_skin: template.leg_skin,
-
-                    // 剩余配置
-                    description: "这是一个带有自定义名字的测试复制人，目前借用了米普的身体！",
-                    isStartingMinion: true, // 关键点：true 才能在开局选人界面刷出来
-                    graveStone: template.graveStone, // 死亡后的墓碑样式
-                    model: template.model, // 实体模型标签 (通常是 Minion)
-                    SpeechMouth: template.speech_mouth // 说话时的嘴型动画索引
-                );
-
-                // 4. 最重要的一步：把他塞进游戏的选人池数据库里！
-                Db.Get().Personalities.Add(myCustomDupe1);
-                Db.Get().Personalities.Add(myCustomDupe2);
-                Db.Get().Personalities.Add(myCustomDupe3);
+                Builds[build] = skin;
+                var personality = Create(template,key,display,skin);
+                personality.startingMinion = recruit;
+                db.Personalities.Add(personality);
+                if (recruit) Recruitment.Add(personality);
+                return true;
             }
+            Register(Skin, Animation, PersonalityKey, "蛇屠箱", true);
+            // Keep old test keys resolvable by existing saves, out of the starting roster.
+            foreach (string n in new[] { "2", "3" })
+            {
+                string key = "MY_UNIQUE_DUPE_00" + n;
+                if (db.Personalities.GetPersonalityFromNameStringKey(key) == null)
+                    db.Personalities.Add(Create(template, key, "测试小人-阿尔法" + n, 0));
+            }
+            using (var stream = typeof(Patches).Assembly.GetManifestResourceStream("ONI_ARK.roster"))
+            {
+                if (stream == null) return;
+                int total=0, registered=0;
+                using (var reader = new System.IO.StreamReader(stream))
+                {
+                    string line;
+                    while ((line=reader.ReadLine()) != null)
+                    {
+                        var fields = line.Split('\t');
+                        if (fields.Length!=4 || !int.TryParse(fields[0],out int id) || id<=Skin) continue;
+#if ARK_ONLINE
+                        if (!WorkshopLoader.Cache.Active.ContainsKey(id)) continue;
+#endif
+                        total++;
+                        if (Register(id,fields[1]+"_kanim","ONI_ARK_"+fields[1].ToUpperInvariant(),fields[2],fields[3]=="1"))
+                            registered++;
+                    }
+                }
+                ArkTextures.Sync();
+                Debug.Log("[ONI_ARK] Additional operator registrations "+registered+"/"+total);
+                Debug.Log("[ONI_ARK] Recruitable operators: "+Recruitment.Count);
+            }
+        }
+
+        private static Personality Create(Personality t, string key, string name, int skin)
+        {
+            return new Personality(
+                name_string_key: key, name: name, Gender: t.genderStringKey,
+                PersonalityType: t.personalityType, StressTrait: t.stresstrait,
+                JoyTrait: t.joyTrait, StickerType: t.stickerType, CongenitalTrait: t.congenitaltrait,
+                headShape: skin != 0 ? skin : t.headShape, mouth: skin != 0 ? skin : t.mouth,
+                neck: skin != 0 ? skin : t.neck, eyes: skin != 0 ? skin : t.eyes,
+                hair: skin != 0 ? skin : t.hair, body: skin != 0 ? skin : t.body,
+                belt: skin != 0 ? skin : t.belt, cuff: skin != 0 ? skin : t.cuff,
+                foot: skin != 0 ? skin : t.foot, hand: skin != 0 ? skin : t.hand,
+                pelvis: skin != 0 ? skin : t.pelvis, leg: skin != 0 ? skin : t.leg,
+                arm_skin: skin != 0 ? skin : t.arm_skin, leg_skin: skin != 0 ? skin : t.leg_skin,
+                description: ArkDossier.For(skin)?.Brief ?? (skin == 0 ? t.description : "罗德岛人事档案 · " + name),
+                isStartingMinion: skin != 0, graveStone: t.graveStone,
+                model: t.model, SpeechMouth: t.speech_mouth);
         }
     }
 }
