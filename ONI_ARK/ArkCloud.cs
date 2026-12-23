@@ -5,8 +5,8 @@ using UnityEngine;
 
 namespace ONI_ARK
 {
-    // A separate element keeps the pressure barrier present during world settling
-    // and loading, even before the pod or the background renderer exists.
+    // A solid stand-in for the cloud while a new map settles, and the marker in
+    // the side wall afterwards. See ArkVeil for the row the colony lives with.
     [HarmonyPatch(typeof(ElementLoader),nameof(ElementLoader.CollectElementsFromYAML))]
     static class ArkCloud
     {
@@ -17,7 +17,7 @@ namespace ONI_ARK
             Originium.Register(__result);
             const string key="STRINGS.ELEMENTS.ONIARKCLOUD.";
             Strings.Add(key+"NAME","云层");
-            Strings.Add(key+"DESC","透过阳光的稳定云层。隔绝太空与地表大气，无法挖掘。");
+            Strings.Add(key+"DESC","隔绝太空与地表大气的稳定云层。只挡气体，建筑、液体和火箭均可穿过。");
             if(__result.Exists(e=>e.elementId==Name))return;
             var cloud=Frontier.Copy(__result.Find(e=>e.elementId=="Unobtanium"));
             cloud.elementId=Name;

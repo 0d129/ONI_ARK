@@ -79,6 +79,11 @@ namespace ONI_ARK
         [Serialize] float[] cargo=null;
         [Serialize] float[] energy=null;
 
+        // Road-level cell of the home harbour, the reference for every hull
+        // coordinate. The pod used to stand there. Colonies that begin with the
+        // pod aboard save the cell, because the pod now travels with the ship.
+        [Serialize] int harbour=-1;
+        internal bool Carried=>harbour>=0;
         int port,origin,width,world;
         [Serialize] int version;
         [Serialize] bool single;
@@ -106,7 +111,7 @@ namespace ONI_ARK
             if(!active||!Grid.IsValidCellInWorld(c,world))return false;
             var at=Grid.CellToXY(c);
             var start=Grid.CellToXY(port);
-            return at.y-start.y<ceiling-1;
+            return at.y-start.y<ceiling;
         }
         internal ArkScenery Art=>scenery;
         internal (int x,int y) LocalMount(int cell)
@@ -134,7 +139,13 @@ namespace ONI_ARK
         {
             base.OnSpawn();
             Subscribe((int)GameHashes.RefreshUserMenu,PortMenu);
+            // The sim forgets cell properties between sessions. Close the cloud
+            // row before its first step, like any tile restores its own.
+            // The hull's plan is not chosen yet: 1.2 and 1.3 maps have the low roof.
+            bool low=version==1||version==0&&initialized;
+            if(LocatePort(out _))ArkVeil.Keep(Ground(0,(low?17:Frontier.Roof)-1),width);
         }
+        void Veil()=>ArkVeil.Keep(Ground(0,ceiling-1),width);
         partial void SyncCabinBoundary();
         partial void ReleaseCabinBoundary();
         protected override void OnCleanUp()
@@ -142,7 +153,7 @@ namespace ONI_ARK
             ReleaseCabinBoundary();
             active=false;ready=true;
             scenery?.Dispose();scenery=null;
-            if(Active==this)Active=null;
+            if(Active==this){Active=null;ArkVeil.Release();}
             base.OnCleanUp();
         }
         internal void Button(GameObject go,string label,System.Action click,float order,string help,bool enabled=true)
@@ -178,7 +189,7 @@ namespace ONI_ARK
             string info=direction==0?state:single?"本格结束后停车":((direction>0?"向东":"向西")+"行驶 · 每格 2 秒");
             Button(go,"定位舰桥 · "+position+" m",Locate,5,"陆行舰 · "+info);
             Button(go,"源石 "+Available.ToString("0.0")+" kg · "+info,Refresh,6,
-                "每格消耗 1 kg。舰载供电时另耗 0.1 kg/s，输出 800 W。请在母港东侧开采源石。点击刷新。");
+                "每格消耗 1 kg。舰载供电时另耗 0.1 kg/s，输出 800 W。请从地层中开采源石。点击刷新。");
         }
         void Locate()=>CameraController.Instance.SetTargetPos(Grid.CellToPos(Cell(position,shape.Top/2)),shape.Top+6,true);
         void Refresh()
@@ -211,6 +222,13 @@ namespace ONI_ARK
             if(p==null)return false;
             resolved=true;
             if(!p.IsStartWorld||!Frontier.Ours(p.worldName))return false;
+            if(!Carried&&!initialized)
+            {
+                int road=p.WorldOffset.y+Frontier.Surface(p.WorldSize.y-p.HiddenYOffset);
+                if(port==Grid.XYToCell(p.WorldOffset.x+Frontier.Home+ArkPlan.PodX,road+ArkPlan.PodY+2))
+                    harbour=Grid.XYToCell(p.WorldOffset.x+Frontier.Port,road+1);
+            }
+            if(Carried)port=harbour;
             origin=Grid.CellToXY(port).x-p.WorldOffset.x;
             width=p.WorldSize.x;
             return Math.Abs(origin-Frontier.Port)<=1;
@@ -246,21 +264,19 @@ namespace ONI_ARK
                 }
                 surfaceCleared=true;
             }
-            if(shape.Classic)
-            {
-                for(int x=5;x<width-5;x++)
-                {
-                    int c=Cell(x,ceiling-1);
-                    if(Grid.Element[c].id==SimHashes.Glass && !Grid.Foundation[c])
-                        SimMessages.ReplaceElement(c,ArkCloud.Id,CellEventLogger.Instance.TemplateLoader,20000,295.15f,255,0,-1);
-                }
-            }
+            Veil();
             if(!initialized)
             {
                 NewRoute();initialized=true;seeded=true;firstFillPending=true;
-                Scenario.PlaceBuilding(port,-8,0,OuthouseConfig.ID,SimHashes.SandStone);
+                if(Carried)
+                {
+                    // The latrine needs the lowest deck, so the hull comes first.
+                    Deploy();
+                    if(assembled)Scenario.PlaceBuilding(port,position-9-origin,1+Lift,OuthouseConfig.ID,SimHashes.SandStone);
+                }
+                else Scenario.PlaceBuilding(port,-8,0,OuthouseConfig.ID,SimHashes.SandStone);
                 ElementLoader.FindElementByHash(SimHashes.Dirt).substance.SpawnResource(
-                    Grid.CellToPosCCC(Ground(origin-6),Grid.SceneLayer.Ore),400,295.15f,byte.MaxValue,0);
+                    Grid.CellToPosCCC(Carried?Cell(position-11,1):Ground(origin-6),Grid.SceneLayer.Ore),400,295.15f,byte.MaxValue,0);
             }
             else if(!assembled)Legacy();
             if(!assembled)Deploy();
@@ -324,8 +340,9 @@ namespace ONI_ARK
         void Deploy()
         {
             if(assembled)return;
+            // A new ship is built around the pod and its first crew, never beside them.
             int center=shape.Home;
-            while(InRange(center)&&!Empty(center))center++;
+            if(!Carried)while(InRange(center)&&!Empty(center))center++;
             if(!InRange(center)){state="没有足够的部署空间";return;}
             var plan=shape.Blueprint().ToList();
             foreach(var part in plan)
@@ -335,6 +352,11 @@ namespace ONI_ARK
             {
                 foreach(var part in plan)
                 {
+                    if(Carried&&part.Id==ArkPlan.Plate)
+                    {
+                        var plate=Layer(Cell(center+part.X,part.Y),ObjectLayer.FoundationTile);
+                        if(plate?.GetComponent<BuildingComplete>()?.Def.PrefabID==part.Id){Protect(plate);continue;}
+                    }
                     var go=Scenario.PlaceBuilding(port,center+part.X-origin,part.Y+Lift,part.Id,part.Material);
                     if(go==null)throw new InvalidOperationException(part.Id);
                     placed.Add(go);
@@ -371,7 +393,9 @@ namespace ONI_ARK
             foreach(var k in shape.Footprint)
             {
                 int c=Cell(target+k.x,k.y);
-                if(!Grid.IsValidCellInWorld(c,world)||c==port)return false;
+                if(!Grid.IsValidCellInWorld(c,world))return false;
+                if(Carried)continue;
+                if(c==port)return false;
                 var b=Layer(c,ObjectLayer.Building);
                 if(b!=null&&(b==gameObject||b.GetComponent<BuildingComplete>()?.Def.PrefabID==HeadquartersConfig.ID))return false;
             }
@@ -384,7 +408,7 @@ namespace ONI_ARK
             if(version==2){upgradeDue=true;return;}
             if(recalling&&!RollCall())return;
             if(!Fueled())return;
-            if(!Route(position+sign)){Halt("打印舱或地图边界");return;}
+            if(!Route(position+sign)){Halt(Carried?"已到地图边界":"打印舱或地图边界");return;}
             direction=sign;SyncCabinBoundary();
             foreach(var hold in holds)if(hold!=null)hold.SetMode(ArkHold.Seal);
             remaining=ArkPlan.Seconds;
@@ -393,6 +417,7 @@ namespace ONI_ARK
         public void Sim200ms(float dt)
         {
             if(!ready){Attach();if(ready)SyncCabinBoundary();return;}
+            if(active)Veil();
             if(!active||!assembled)return;
             RouteTick(dt);
             if(recalling&&Docked&&(nextRollCall-=dt)<=0)RollCall();
@@ -462,7 +487,7 @@ namespace ONI_ARK
             int target=position+direction;
             try
             {
-                if(!Route(target)){Halt("到达打印舱或边界");return;}
+                if(!Route(target)){Halt(Carried?"已到地图边界":"到达打印舱或边界");return;}
                 if(!Fueled())return;
                 if(!EnsureHatches()){Halt("固定气闸占地冲突");return;}
                 // Someone may have stepped back outside during the first two seconds.

@@ -111,16 +111,17 @@ namespace ONI_ARK
             offerChoice=false;
             string state=selection.HasValue?"当前："+(selection.Value?"完整安装":"标准安装")+"。":"";
             var c=Cache;
-            string details=c==null?"标准安装约 51 MB，完整安装共约 1.20 GB。\n":
+            string details=c==null?"标准安装约 49 MB，完整安装共约 1.19 GB。\n":
                 $"标准安装（推荐）　约 {c.StarterSize/1e6:F0} MB，包含新档所需资源。\n"+
-                $"完整安装　共约 {c.FullSize/1e9:F2} GB，含全部 {c.OperatorCount} 名干员，适合旧档。\n";
+                $"完整安装　共约 {c.FullSize/1e9:F2} GB，{c.OperatorCount} 名干员全部可招募，也适合旧档。\n";
             void Pick(bool full)
             {
                 if(offline)Manual(parent,full);
                 else Select(parent,full);
             }
             Show(parent).PopupConfirmDialog("欢迎登舰，博士。\n"+details+
-                "招募池均为 12 人。完整安装占用更多内存。\n"+
+                "标准安装可招募 12 人。完整安装开放全部干员，占用更多内存。\n"+
+                (selection==true?"存档里有 12 人以外的干员时，请保持完整安装。\n":"")+
                 (offline?"选择范围后可获取 ZIP 链接或直接导入。\n":
                     "优先导入下载目录或桌面上的离线包，缺包时从 GitHub 下载。\n")+
                 (c!=null && c.ExtraCount>0?"标准安装也会保留手动指定的干员。\n":"")+
@@ -145,7 +146,7 @@ namespace ONI_ARK
             }
             Show(parent).PopupConfirmDialog(
                 (notFound?"未找到对应的 ZIP。请检查文件名和位置。\n":"")+
-                (large?"完整离线包（约 1.20 GB）":"标准离线包（约 51 MB）")+
+                (large?"完整离线包（约 1.19 GB）":"标准离线包（约 49 MB）")+
                 "可从 GitHub 下载，或从另一台电脑复制。\n"+
                 "将 ZIP 放在系统默认下载目录或桌面，无需解压。\n"+
                 "保留原名，或改名为 "+name+"。\n下载完成后点「一键导入」。",

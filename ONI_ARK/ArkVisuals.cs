@@ -138,6 +138,7 @@ namespace ONI_ARK
         {
             if(ship==null)return;
             if(!Visible||Math.Abs(offset)<.00001f)offset=0;
+            Berth(cell,layout);
             if(lastAngle!=distance)
             {
                 lastAngle=distance;
@@ -198,6 +199,9 @@ namespace ONI_ARK
         static MethodBase TargetMethod()=>AccessTools.Method(Info("RenderInfo"),"Rebuild");
         static void Prefix(int __1,int __2,bool[,] ___dirtyChunks,Mesh[,] ___meshChunks)
         {
+            var hull=ArkScenery.Hull;
+            if(hull!=null&&(___dirtyChunks[__1,__2]||___meshChunks[__1,__2]!=null)&&hull.Mend(___dirtyChunks,__1,__2))
+                ___dirtyChunks[__1,__2]=true;
             var art=ArkScenery.Moving;
             if(art!=null&&art.Intersects(__1,__2)&&(___dirtyChunks[__1,__2]||___meshChunks[__1,__2]!=null))
                 art.Prepare(___dirtyChunks,__1,__2);
@@ -216,6 +220,8 @@ namespace ONI_ARK
         static MethodBase TargetMethod()=>AccessTools.Method(ArkTileMesh.Info("RenderInfo"),"AddVertexInfo");
         static void Postfix(int __2,int __3,List<Vector3> __6)
         {
+            var hull=ArkScenery.Hull;
+            if(hull!=null&&__6.Count>=4&&hull.Aboard(__2,__3))ArkGleam.Mark(__6.Count-4,__6.Count,__2);
             var art=ArkScenery.Moving;
             if(art==null||!art.Contains(__2,__3)||__6.Count<4)return;
             ArkTileMesh.Slide(__6,__6.Count-4,art.Shift);
@@ -228,6 +234,8 @@ namespace ONI_ARK
         static void Prefix(List<Vector3> __5,out int __state)=>__state=__5.Count;
         static void Postfix(int __0,int __1,List<Vector3> __5,int __state)
         {
+            var hull=ArkScenery.Hull;
+            if(hull!=null&&__5.Count>__state&&hull.Aboard(__0,__1))ArkGleam.Mark(__state,__5.Count,__0);
             var art=ArkScenery.Moving;
             if(art!=null&&art.Contains(__0,__1))ArkTileMesh.Slide(__5,__state,art.Shift);
         }

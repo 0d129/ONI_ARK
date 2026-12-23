@@ -19,7 +19,7 @@ namespace ONI_ARK
             if(defs.Exists(e=>e.elementId==Name))return;
             const string key="STRINGS.ELEMENTS.ONIARKORIGINIUM.";
             Strings.Add(key+"NAME","源石");
-            Strings.Add(key+"DESC","含有高能结晶的黑色放射性矿物。挖掘后送至舰载电源接口，供行驶和发电使用。");
+            Strings.Add(key+"DESC","烟晶般的黑色切面里透着橙金色的光，含有高能结晶，带放射性。挖掘后送至舰载电源接口，供行驶和发电使用。");
             var ore=Frontier.Copy(defs.Find(e=>e.elementId=="Granite"));
             ore.elementId=Name;ore.localizationID=key+"NAME";ore.description=key+"DESC";
             ore.materialCategory="Other";ore.tags=Array.Empty<string>();
@@ -31,17 +31,41 @@ namespace ONI_ARK
             var ore=ElementLoader.FindElementByHash(Id);
             if(ore==null)return;
             var s=ore.substance;
-            var baseRock=ElementLoader.FindElementByHash(SimHashes.Obsidian).substance;
+            // Diamond is the stock rock with a shine map, the closest cut stone.
+            var baseRock=ElementLoader.FindElementByHash(SimHashes.Diamond).substance;
             s.material=baseRock.material;s.anim=baseRock.anim;
-            s.colour=new Color32(93,60,77,255);s.uiColour=new Color32(247,152,60,255);
+            s.colour=new Color32(214,120,44,255);s.uiColour=new Color32(247,152,60,255);
+            ArkCrystal.Dress(s);
             Debug.Log("[ONI_ARK] Originium "+ore.idx+" tag="+ore.tag);
         }
-        // Starter seam west of the bow. Other seams lie between existing deposits.
-        internal static bool Seam(int x,int depth)
+        internal const float CellKg=160f;
+        internal const int Shallowest=28;
+        // Irregular pockets through the native strata, denser with depth. The
+        // terrain seed decides them, so sharing a seed shares the same veins.
+        internal static int Scatter(int seed,int width,int top,Func<int,int,bool> host,Action<int,int> place)
         {
-            if(depth<1||depth>7)return false;
-            if(x>=33&&x<=36&&depth<=3)return true;
-            return x>=54&&Math.Abs((x-54)%30-5)+Math.Abs(depth-4)<=3;
+            const int floor=12;
+            var rng=new System.Random(seed^0x0A7C);
+            var centres=new List<(int x,int y)>();
+            int wanted=width*Math.Max(0,top-floor)/1000,cells=0;
+            for(int tries=0;tries<wanted*30&&centres.Count<wanted;tries++)
+            {
+                int x=rng.Next(12,width-12);
+                int y=top-(int)((top-floor)*Math.Sqrt(rng.NextDouble()));
+                if(!host(x,y)||centres.Exists(c=>(c.x-x)*(c.x-x)+(c.y-y)*(c.y-y)<100))continue;
+                centres.Add((x,y));
+                double a=1.8+2.6*rng.NextDouble(),b=1.1+1.5*rng.NextDouble(),turn=Math.PI*rng.NextDouble();
+                double cos=Math.Cos(turn),sin=Math.Sin(turn);
+                for(int dx=-5;dx<=5;dx++)for(int dy=-5;dy<=5;dy++)
+                {
+                    double u=(dx*cos+dy*sin)/a,v=(dy*cos-dx*sin)/b;
+                    double edge=.75+.5*rng.NextDouble();
+                    int px=x+dx,py=y+dy;
+                    if(u*u+v*v>edge||py>top||py<2||!host(px,py))continue;
+                    place(px,py);cells++;
+                }
+            }
+            return cells;
         }
     }
 

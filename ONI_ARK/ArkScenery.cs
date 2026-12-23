@@ -36,6 +36,7 @@ namespace ONI_ARK
             foreach(var f in Fitting.Trim(layout))
                 Exterior(Part(ship,Cut(f),f.X,f.Y,Grid.SceneLayer.TileFront,"pressure frame"),ExteriorLayer.Trim);
             InitDrive(tex);
+            InitBalloon(tex);
         }
         Sprite Read(string name)
         {
@@ -82,13 +83,15 @@ namespace ONI_ARK
             {
                 Part(land,sky,x,0,Grid.SceneLayer.Backwall,"desert",.08f,roof/32f);
                 Part(land,clouds,x,roof-2,Grid.SceneLayer.BuildingBack,"clouds");
+                Wisp(clouds,x,roof);
             }
+            cloudLine=roof-1;
             if(!classic)
             {
                 Part(ship,Read("cabins"),-27,0,Grid.SceneLayer.Backwall,"wall finish",-.05f);
                 ReadFittings(layout);
                 // Create all meshes at full authored dimensions before changing residency.
-                foreach(var obj in resources)if(obj is Texture2D tex)ArkTextures.Register("landship",tex);
+                foreach(var obj in resources)if(obj is Texture2D tex)ArkTextures.Register("landship",tex,-.6f);
                 ArkTextures.Sync();
             }
         }
@@ -97,6 +100,7 @@ namespace ONI_ARK
         {
             ship.transform.position=Origin(c);
             if(classic)return;
+            PaintBalloon(c);
             foreach(var a in Fitting.All)
             {
                 var go=Grid.Objects[Grid.OffsetCell(c,a.X,a.Y),(int)a.Layer];
@@ -110,10 +114,11 @@ namespace ONI_ARK
             if(land.activeSelf!=visible)land.SetActive(visible);
             bool show=visible&&built&&!classic;
             if(ship.activeSelf!=show)ship.SetActive(show);
+            if(visible)UpdateSky();
         }
         internal void Dispose()
         {
-            ClearVisuals();
+            ClearVisuals();Unberth();
             if(ship!=null)UnityEngine.Object.Destroy(ship);
             if(land!=null)UnityEngine.Object.Destroy(land);
             foreach(var obj in resources)if(obj is Texture2D tex)ArkTextures.Forget(tex);

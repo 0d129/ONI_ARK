@@ -6,6 +6,11 @@ namespace ONI_ARK
     internal sealed class ArkPlan
     {
         internal const float Seconds=2f;
+        // The printing pod stands on the third deck at the stern, 4 x 4 cells,
+        // with the ration box on its port side. The deck above is open there.
+        internal const int PodX=20,PodY=9,BerthLeft=17,BerthRight=23;
+        internal const string Plate="MetalTile";
+        internal bool Berth(int x,int y)=>!Classic&&y>=PodY&&y<PodY+4&&x>=PodX-1&&x<=PodX+2;
         internal readonly bool Classic;
         internal int Half=>Classic?15:24;
         internal int Top=>Classic?12:20;
@@ -45,7 +50,7 @@ namespace ONI_ARK
         internal bool Rim(int x,int y) => Inside(x,y) &&
             (!Inside(x-1,y)||!Inside(x+1,y)||!Inside(x,y-1)||!Inside(x,y+1));
         internal bool Hatch(int x,int y) => (x==Row(0).left||x==Row(0).right)&&(y==1||y==2);
-        internal bool Deck(int x,int y) => y>0&&y%4==0&&Inside(x,y)&&!Rim(x,y)&&x!=Shaft;
+        internal bool Deck(int x,int y) => y>0&&y%4==0&&Inside(x,y)&&!Rim(x,y)&&x!=Shaft&&!Berth(x,y);
         internal struct Part
         {
             internal int X,Y;

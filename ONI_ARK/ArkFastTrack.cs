@@ -105,8 +105,17 @@ namespace ONI_ARK
             harmony.Patch(tile,prefix:begin,postfix:end);
             harmony.Patch(decor,prefix:begin,postfix:end);
             tiles=true;
+            // Its seams are chosen the same way as the game's.
+            if(renderer.GetField("SIMPLEX_SCALE",Static|BindingFlags.NonPublic)?.GetValue(null) is Vector2 scale)
+            {
+                seam=scale;
+                harmony.Patch(decor,prefix:new HarmonyMethod(typeof(ArkFastTrack),nameof(BeginSeam)),
+                    transpiler:new HarmonyMethod(typeof(ArkSeamChoice),nameof(ArkSeamChoice.Transpiler)));
+            }
             Debug.Log("[ONI_ARK] Fast Track tile hooks installed for "+assembly.GetName().Version);
         }
+        static Vector2 seam;
+        static void BeginSeam(int __0,int __1)=>ArkGleam.Place(__0,__1,seam);
         static void DisableTiles(Exception e)
         {
             tiles=false;

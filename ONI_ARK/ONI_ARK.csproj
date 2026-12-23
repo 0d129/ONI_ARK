@@ -2,7 +2,7 @@
 
     <PropertyGroup>
         <TargetFramework>netstandard2.1</TargetFramework>
-        <Version>1.11.2</Version>
+        <Version>1.13.2</Version>
         <!-- A public checkout has only the two verified network manifests.
              Local developers with complete assets retain the offline build. -->
         <ArkOnline Condition="'$(ArkOnline)' == '' and !Exists('..\local\recruit\scenery\fittings.png')">true</ArkOnline>
@@ -36,6 +36,8 @@
             <HintPath>..\lib\0Harmony.dll</HintPath>
         </Reference>
         <EmbeddedResource Condition="'$(ArkOnline)' != 'true'" Include="..\local\recruit\scenery\desert.png;..\local\recruit\scenery\clouds.png;..\local\recruit\scenery\cabins.png;..\local\recruit\scenery\fittings.png" LogicalName="ONI_ARK.scenery.%(Filename)%(Extension)" />
+        <!-- Small enough to ship in both the offline and Workshop assemblies. -->
+        <EmbeddedResource Include="..\local\recruit\originium\*.*" LogicalName="ONI_ARK.originium.%(Filename)%(Extension)" />
         <Compile Remove="ArkTerminal.cs" />
         <Reference Include="Assembly-CSharp">
             <HintPath>..\lib\Assembly-CSharp.dll</HintPath>

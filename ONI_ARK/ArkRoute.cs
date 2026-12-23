@@ -5,26 +5,11 @@ namespace ONI_ARK
     // Positions are asteroid-local. The vessel must be here, not just a worker.
     internal static class ArkRoute
     {
-        internal const int Count=8, Spacing=40, Radius=3, Lid=11, Bottom=34;
+        internal const int Count=8, Spacing=40, Radius=3, Lid=11;
         internal const int Full=(1<<Count)-1, SamplesRequired=3;
         internal const double Max=75, Dose=40, Required=300;
-        internal const float Water=1000;
-        internal static bool Displaced(string id,int height)=>height>=-Bottom-2&&
-            (id=="Mole"||id=="MoleBaby"||id=="MoleEgg"||id=="MoleDelicacy"||id=="MoleDelicacyBaby"||id=="MoleDelicacyEgg");
+        internal const float Water=1000, Ore=200;
         internal static int Center(int index)=>Frontier.Home+index*Spacing;
-        // Only inspect untouched terrain at first deployment. A loaded expedition
-        // can legitimately have no caps or ore left at any of these positions.
-        internal static bool HasWells(Func<int,bool> reachable,Func<int,int,SimHashes?> element)
-        {
-            for(int i=0;i<Count;i++)
-            {
-                int x=Center(i);
-                if(!reachable(x))return false;
-                for(int dx=-1;dx<=1;dx++)
-                    if(element(x+dx,Lid)!=SimHashes.Unobtanium||element(x+dx,Lid+1)!=Originium.Id)return false;
-            }
-            return true;
-        }
         internal static int At(int x,int radius=Radius)
         {
             int k=(x-Frontier.Home+Spacing/2)/Spacing;
@@ -74,34 +59,6 @@ namespace ONI_ARK
             if(cycles<=0)return;
             reserve=Math.Max(0,reserve-cycles);
             eight=crew>=8?eight+cycles:0;
-        }
-
-        // A pressure shell with three removable cap cells. Normal digging and
-        // plumbing are required below it. Mining losses apply to every solid.
-        internal static bool Deposit(int x,int depth,out SimHashes type,out float kg)
-        {
-            type=SimHashes.SandStone;kg=900;
-            if(depth<Lid||depth>Bottom)return false;
-            int i=At(x,7);
-            if(i<0)return false;
-            int dx=x-Center(i);
-            if(Math.Abs(dx)==7||depth==Lid||depth==Bottom){type=SimHashes.Unobtanium;kg=20000;}
-            else if(depth<=14&&Math.Abs(dx)<=1){type=Originium.Id;kg=700;}
-            else if(depth<=21)
-            {
-                if(dx==0)return true;
-                bool soil=dx<0;
-                type=soil?SimHashes.Dirt:SimHashes.Algae;
-                kg=soil?(i%3==1?1450:1150):(i%3==2?560:320);
-            }
-            else if(depth<=25)
-            {
-                type=depth==22?SimHashes.Cuprite:depth==23?SimHashes.Carbon:
-                     depth==24?SimHashes.IronOre:SimHashes.GoldAmalgam;
-                kg=depth==22?650:400;
-            }
-            else {type=SimHashes.Water;kg=960;}
-            return true;
         }
     }
 }

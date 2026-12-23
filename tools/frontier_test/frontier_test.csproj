@@ -10,6 +10,7 @@
     <Compile Include="../../ONI_ARK/ArkOverlays.cs" Link="ArkOverlays.cs"/>
     <Compile Include="../../ONI_ARK/ArkMeter.cs" Link="ArkMeter.cs"/>
     <Compile Include="../../ONI_ARK/ArkVisuals.cs" Link="ArkVisuals.cs"/>
+    <Compile Include="../../ONI_ARK/ArkGleam.cs" Link="ArkGleam.cs"/>
     <Compile Include="../../ONI_ARK/ArkGlide.cs" Link="ArkGlide.cs"/>
     <Compile Include="../../ONI_ARK/Frontier.cs" Link="Frontier.cs"/>
     <Compile Include="../../ONI_ARK/Landship.cs" Link="Landship.cs"/>
@@ -25,5 +26,6 @@
     <Compile Include="../../ONI_ARK/ArkRecall.cs" Link="ArkRecall.cs"/>
     <Compile Include="../../ONI_ARK/ArkFuel.cs" Link="ArkFuel.cs"/>
     <Compile Include="../../ONI_ARK/ArkSurface.cs" Link="ArkSurface.cs"/>
+    <Compile Include="../../ONI_ARK/ArkVeil.cs" Link="ArkVeil.cs"/>
   </ItemGroup>
 </Project>

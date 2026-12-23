@@ -132,7 +132,7 @@ if(args.Length>0){
     string index=File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"index.tsv"));
     var basic=New(actualDir,false,index);
     OfflineImport.Run(basic,args[0]);Complete(basic);
-    Check(basic.Finished==15 && basic.Bytes==50691155,"unexpected starter");
+    Check(basic.Finished==15 && basic.Bytes==48566379,"unexpected starter");
     Console.WriteLine("PASS real standard ZIP: 15 verified packages");
     if(args.Length>1)
     {

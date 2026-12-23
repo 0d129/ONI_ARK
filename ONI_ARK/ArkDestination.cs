@@ -5,51 +5,46 @@ using UnityEngine.UI;
 
 namespace ONI_ARK
 {
-    // Keep the stock planet animation, carousel input and DLC badges.
-    // Only add two non-interactive images from the already registered head atlases.
+    // Keep the stock planet, its animation, the carousel input and DLC badges.
+    // Only lay Amiya's portrait over it, from the head atlas already registered.
     [HarmonyPatch(typeof(DestinationAsteroid2),nameof(DestinationAsteroid2.SetAsteroid))]
     internal static class ArkDestination
     {
-        static readonly string[] operators={"char_002_amiya","char_003_kalts"};
-        static readonly Sprite[] heads=new Sprite[2];
+        const string Layer="Ark Amiya",Operator="char_002_amiya_kanim",Face="arkrelax00";
+        static Sprite head;
         static bool warned;
         static void Postfix(ColonyDestinationAsteroidBeltData __0,Image ___asteroidImage)
         {
-            if(___asteroidImage==null)return;
-            var source=___asteroidImage.rectTransform;
-            var parent=source.parent;
-            if(parent==null)return;
-            var layer=parent.Find("Ark Expedition Pair");
+            var source=___asteroidImage!=null?___asteroidImage.rectTransform:null;
+            if(source==null||source.parent==null)return;
+            var layer=source.parent.Find(Layer);
             if(layer!=null)layer.gameObject.SetActive(false);
             if(__0==null||!Frontier.Ours(__0.startWorldPath))return;
             try
             {
-                for(int i=0;i<2;i++)
+                if(head==null)
                 {
-                    if(heads[i]!=null)continue;
-                    if(!Assets.TryGetAnim(operators[i]+"_kanim",out var anim)||anim==null)return;
-                    heads[i]=Def.GetSpriteFromKAnimFile(anim,null,null,null,"arkrelax00",true,"arkrelax00");
-                    if(heads[i]==null)return;
+                    if(!Assets.TryGetAnim(Operator,out var anim)||anim==null)return;
+                    head=Def.GetSpriteFromKAnimFile(anim,null,null,null,Face,true,Face);
+                    if(head==null)return;
                 }
                 if(layer==null)
                 {
-                    var root=new GameObject("Ark Expedition Pair",typeof(RectTransform),typeof(LayoutElement));
+                    var root=new GameObject(Layer,typeof(RectTransform),typeof(LayoutElement));
                     root.GetComponent<LayoutElement>().ignoreLayout=true;
                     root.layer=source.gameObject.layer;
                     layer=root.transform;
-                    layer.SetParent(parent,false);
-                    for(int i=0;i<2;i++)
-                    {
-                        var obj=new GameObject(operators[i],typeof(RectTransform),typeof(Image));
-                        obj.layer=root.layer;
-                        var badge=obj.GetComponent<Image>();
-                        badge.raycastTarget=false;badge.preserveAspect=true;badge.sprite=heads[i];
-                        var rect=badge.rectTransform;
-                        rect.SetParent(layer,false);
-                        rect.anchorMin=new Vector2(i==0?.39f:.615f,.105f);
-                        rect.anchorMax=new Vector2(i==0?.64f:.865f,i==0?.46f:.39f);
-                        rect.offsetMin=rect.offsetMax=Vector2.zero;
-                    }
+                    layer.SetParent(source.parent,false);
+                    var obj=new GameObject("Portrait",typeof(RectTransform),typeof(Image));
+                    obj.layer=root.layer;
+                    var portrait=obj.GetComponent<Image>();
+                    portrait.sprite=head;portrait.preserveAspect=true;portrait.raycastTarget=false;
+                    var rect=portrait.rectTransform;
+                    rect.SetParent(layer,false);
+                    // Large and centred, with the planet's rim still visible all round.
+                    rect.anchorMin=new Vector2(.17f,.08f);
+                    rect.anchorMax=new Vector2(.83f,.86f);
+                    rect.offsetMin=rect.offsetMax=Vector2.zero;
                 }
                 var r=(RectTransform)layer;
                 r.anchorMin=source.anchorMin;r.anchorMax=source.anchorMax;r.pivot=source.pivot;

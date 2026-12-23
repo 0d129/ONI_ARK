@@ -16,6 +16,8 @@ namespace ONI_ARK
             internal int Width,Height;
             internal TextureFormat Format;
             internal byte[] Top;
+            // Trilinear blending otherwise mixes in a mip below screen size.
+            internal float Bias;
             internal void Switch(bool low)
             {
                 if (low==(Top!=null)) return;
@@ -45,6 +47,7 @@ namespace ONI_ARK
                 {
                     tex.LoadRawTextureData(next);
                     tex.Apply(false,false);
+                    tex.mipMapBias=Bias;
                     Top=low?rest:null;
                 }
                 catch
@@ -72,7 +75,7 @@ namespace ONI_ARK
         }
         internal static bool Low=>QualitySettings.GetQualityLevel()==1;
         internal static bool BC3=>SystemInfo.SupportsTextureFormat(TextureFormat.DXT5);
-        internal static void Register(string name,Texture2D tex)
+        internal static void Register(string name,Texture2D tex,float bias=0)
         {
             if(tex==null)return;
             int id=tex.GetInstanceID();
@@ -99,7 +102,8 @@ namespace ONI_ARK
                 if(tex.mipmapCount!=BlockMip.Count(w,h)||
                   (tex.format!=TextureFormat.DXT5&&tex.format!=TextureFormat.RGBA32))
                     throw new InvalidDataException("Unexpected format "+tex.format+" mips="+tex.mipmapCount);
-                var entry=new Entry{Texture=tex,Width=w,Height=h,Format=tex.format};
+                tex.mipMapBias=bias;
+                var entry=new Entry{Texture=tex,Width=w,Height=h,Format=tex.format,Bias=bias};
                 managed[id]=entry;
                 entry.Switch(Low);
             }

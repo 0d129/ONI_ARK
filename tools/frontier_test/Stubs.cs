@@ -32,16 +32,17 @@ public class GameObject(string n="") {
 
  public void Trigger(int h,GameObject other){}
 }
-public class Mesh{}
+public class Mesh{public int subMeshCount=1;public Dictionary<int,List<int>> parts=new();public uint GetIndexCount(int part)=>(uint)parts[part].Count;public void SetTriangles(List<int> t,int part)=>parts[part]=new(t);}
 public record struct Vector2(float x,float y);
-public class Shader{public static Shader Find(string s)=>new();}
+public class Shader{static Dictionary<string,int> ids=new();public static int PropertyToID(string s)=>ids.TryGetValue(s,out int i)?i:ids[s]=ids.Count;public static Vector4 GetGlobalVector(int id)=>new(1.5f,0,0,12);public static Shader Find(string s)=>new();}
 public class Material:Object{
  public string name;public int renderQueue=3000;
+ public bool HasProperty(string s)=>true;public Vector2 GetTextureScale(string s)=>new(.5f,.5f);public Vector2 GetTextureOffset(string s)=>new(.05f,.05f);public Color GetColor(string s)=>new(1,1,1,1);
  public Material(Shader s){}
  public Material(Material src){renderQueue=src.renderQueue;}
 }
 public class SpriteRenderer{public Transform transform=new();public Material sharedMaterial;public int sortingOrder;}
-public struct Quaternion {public static Quaternion Euler(float x,float y,float z)=>default;}
+public struct Quaternion {public static Quaternion identity=>default;public static Quaternion Euler(float x,float y,float z)=>default;}
 public class Transform {
  public GameObject gameObject;
  public Quaternion localRotation;
@@ -70,13 +71,16 @@ public struct Matrix2x3{
 }
 public static class RenderQueues {public static int Gas=3500,WorldTransparent=3500,BlockTiles=4500;}
 public class Vector2I(int a,int b){public int x=a,y=b;}
+public record struct MinMax(float min,float max);
 namespace Klei{
 public class YamlIO{public class Error{}}
-public class Data {public GameSpawnData gameSpawnData=new();public Chunk world=new();}
+public class Data {public int globalTerrainSeed=4711;public GameSpawnData gameSpawnData=new();public Chunk world=new();}
 public class Chunk {public int hiddenY;}
 }
 namespace ProcGen {
-public class World {public string name,filePath,description; public Vector2I worldsize;public List<string> seasons;}
+public class World {public string name,filePath,description; public Vector2I worldsize;public List<string> seasons;
+ public MinMax startingBasePositionHorizontal,startingBasePositionVertical;public List<WeightedSubworldName> subworldFiles=new();}
+public class WeightedSubworldName{public string name;public int minCount;}
 public class WorldPlacement {public string world;public object worldMixing;}
 public class ClusterLayout {public int startWorldIndex,menuOrder;public string name,description,filePath,coordinatePrefix,welcomeMessage;public List<WorldPlacement> worldPlacements;}
 public class ClusterLayouts {public Dictionary<string,ClusterLayout> clusterCache=new();}
@@ -84,7 +88,7 @@ public class Worlds {public Dictionary<string,World> worldCache=new();}
 public class WorldGenSettings {public World world;}
 public static class SettingsCache {public static Worlds worlds=new();public static ClusterLayouts clusterLayouts=new();}
 }
-namespace TemplateClasses {public class Prefab{public string id;}public class Cell{}}
+namespace TemplateClasses {public class Prefab{public string id {get;set;}public SimHashes element {get;set;}public int location_x {get;set;}public int location_y {get;set;}}public class Cell{}}
 public class TemplateContainer {
  public List<TemplateClasses.Prefab> buildings=new(),otherEntities=new(),backwallEntities=new();
  public List<TemplateClasses.Cell> cells=new();
@@ -92,8 +96,7 @@ public class TemplateContainer {
 namespace ProcGenGame{
 public class GameSpawnData{public Vector2I baseStartPos;}
 public static class TemplateSpawning{
- public class TemplateSpawner{public TemplateContainer container=new();public Vector2I position;public Bounds bounds=new();}
- public class Bounds{public int yMax;}
+ public class TemplateSpawner{public TemplateContainer container=new();public Vector2I position=new(0,0);public UnityEngine.RectInt bounds;}
 }
 public class WorldgenSimData{
  public Sim.Cell[] cells=new Sim.Cell[Grid.N];public Sim.DiseaseCell[] diseaseCells=new Sim.DiseaseCell[Grid.N];
@@ -104,7 +107,7 @@ public static class WorldGenSimUtil{public static void DoSettleSim(){}}
 public static class Strings{public static void Add(params string[] values){}}
 public class CustomGameSettings{public void LoadClusters(){}}
 public static class Sim{
- public struct Cell{public ushort idx;public float mass;public void SetValues(ushort e,float t,float m){idx=e;mass=m;}}
+ public struct Cell{public ushort idx;public float mass,temperature;public ushort elementIdx=>idx;public void SetValues(ushort e,float t,float m){idx=e;mass=m;temperature=t;}}
  public struct DiseaseCell{public static DiseaseCell Invalid=>default;}
  public struct SimBackwall{public ushort elementIdx;public float temperature,mass;public void SetValues(ushort e,float m,float t)=>(elementIdx,mass,temperature)=(e,m,t);}
  public struct MassConsumedCallback{public ushort elemIdx; public float mass,temperature;public byte diseaseIdx;public int diseaseCount;}
@@ -312,7 +315,7 @@ public class BuildingDef(string id){
  public float ThermalConductivity=1f;
  public bool IsTilePiece,IsFoundation,PreventIdleTraversalPastBuilding;public ObjectLayer ObjectLayer=ObjectLayer.Building;public ObjectLayer TileLayer,ReplacementLayer;
  public string PrefabID=>id;
- public static string Fail;public static int builds;
+ public static string Fail;public static int builds;public static bool Pod4x4;
  public static List<SimCellOccupier> stagedFloors;
  public bool CanReplace(GameObject go)=>true;
  public List<Tag> DefaultElementsWithPrimary(Tag tag)=>new(){tag};
@@ -326,7 +329,8 @@ public class BuildingDef(string id){
   if(id=="ArkCore")w=h=3;
   if(ONI_ARK.ArkDock.Capacity(id)>0)h=2;
   if(ONI_ARK.Fitting.Types.TryGetValue(id,out var a)){w=a.W;h=a.H;layer=a.Layer;}
-  var cells=(from x in Enumerable.Range(0,w) from y in Enumerable.Range(0,h) select Grid.OffsetCell(c,x,y)).ToArray();
+  int west=0;if(Pod4x4&&id=="Headquarters"){w=h=4;west=-1;}if(Pod4x4&&id=="RationBox")w=h=2;
+  var cells=(from x in Enumerable.Range(west,w) from y in Enumerable.Range(0,h) select Grid.OffsetCell(c,x,y)).ToArray();
   // The native MarkArea overwrites, UnmarkArea checks object identity.
   var go=new GameObject(id);var p=Grid.CellToXY(c);go.transform.position=new(p.x,p.y,0);
   go.AddComponent<KPrefabID>();go.AddComponent<Workable>();
@@ -369,6 +373,7 @@ public class CellEventLogger{public static CellEventLogger Instance=new();public
 public class KIconButtonMenu{public class ButtonInfo{public string Label;public System.Action Click;public ButtonInfo(string a,string b,System.Action c,Action d,object e,object f,object g,string h,bool i){Label=b;Click=c;}}}
 public class UserMenu{public List<KIconButtonMenu.ButtonInfo> buttons=new();public void Refresh(GameObject go)=>buttons.Clear();public void AddButton(GameObject go,KIconButtonMenu.ButtonInfo b,float i)=>buttons.Add(b);}
 public class Game{
+ public static Camera MainCamera=new();
  public static int gridDrains;
  void UnsafeSim200ms(float dt){if(dt!=0)throw new System.Exception("must not simulate extra time");gridDrains++;}
  public ConduitFlowVisualizer gasFlowVisualizer=new(),liquidFlowVisualizer=new();
@@ -403,7 +408,7 @@ namespace ONI_ARK{
  static Vector3 Origin(int cell){var p=Grid.CellToXY(cell);return new Vector3(p.x,p.y,0);}
  int world;
  public void Show(bool ok){} public void Init(int w,int cell,int width,int roof,ArkPlan p){world=w;}
- public void Drive(int dir){} public void Paint(int c){ship.transform.position=Origin(c);}public void Dispose()=>ClearVisuals();
+ public void Drive(int dir){} public void Paint(int c){ship.transform.position=Origin(c);}public void Dispose(){ClearVisuals();Unberth();}
  }
 
 }
@@ -417,10 +422,14 @@ namespace ElementData{
  }
 }
 
-namespace UnityEngine {public record struct Rect(int x,int y,int w,int h);}
+namespace UnityEngine {public record struct Rect(int x,int y,int w,int h);
+public struct RectInt(int x,int y,int w,int h){public int x=x,y=y,width=w,height=h;public int xMin=>x;public int yMin=>y;public int xMax=>x+width;public int yMax=>y+height;}}
 namespace Delaunay.Geo {public record Polygon(Rect area);}
 namespace ProcGen {public class SubWorld{public enum ZoneType{Other,Wasteland,Space}}}
-public static partial class Grid{public static bool IsCellOpenToSpace(int cell)=>true;}
+public static partial class Grid{public static bool IsCellOpenToSpace(int cell)=>true;public static byte[] Properties=new byte[N];}
+public class SocialGatheringPointWorkable:Workable{public Transform transform=>gameObject.transform;}
+public class SocialGatheringPoint:KMonoBehaviour{SocialGatheringPointWorkable[] workables;public void Seat(params SocialGatheringPointWorkable[] w)=>workables=w;}
+namespace ONI_ARK{static class ArkCrystal{public static void Dress(Substance s){}}}
 public class TagSet{}
 public class WorldDetailSave{
  public List<OverworldCell> overworldCells=new();
@@ -449,5 +458,5 @@ public class LogicCircuitManager{
 public class LogicModeUI{}
 public class OverlayModes{public class Logic{}public class Power{} public class Crop{}}
 public class EntityCellVisualizer{}
-namespace UnityEngine{public struct Color{} public class Sprite{}}
+namespace UnityEngine{public class Sprite{}}
 public class StatusItemRenderer{public struct Entry{public bool isBuilding; public Transform transform; public Vector3 buildingPos;}}

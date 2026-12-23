@@ -368,6 +368,14 @@ namespace ONI_ARK
                     if(temp.IsEnabled(handle))temp.Enable(handle);
                 });
             }
+            // The meeting spots around the pod are loose markers in the world.
+            var social=go.GetComponent<SocialGatheringPoint>();
+            if(social!=null&&social.isSpawned)attach.Add(()=>{
+                if(!(ArkNetworks.Required(typeof(SocialGatheringPoint),"workables").GetValue(social) is
+                    SocialGatheringPointWorkable[] spots))return;
+                foreach(var spot in spots)if(spot!=null)
+                    spot.transform.SetPosition(spot.transform.GetPosition()+new Vector3(dx,cells.Rise,0));
+            });
             var structure=go.GetComponent<Structure>();
             if(structure!=null)index.Add(()=>structure.UpdatePosition());
             var access=go.GetComponent<AccessControl>();

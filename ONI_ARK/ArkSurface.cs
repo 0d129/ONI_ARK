@@ -35,21 +35,23 @@ namespace ONI_ARK
         {
             var p=ClusterManager.Instance?.WorldContainers?.Find(w=>w!=null&&w.IsStartWorld);
             if(p==null||!Frontier.Ours(p.worldName)||__0==null)return;
-            int top=p.WorldOffset.y+Frontier.Surface(p.WorldSize.y-p.HiddenYOffset)+ArkSurface.Roof(p);
-            for(int y=p.WorldOffset.y;y<top;y++)
+            var (ground,roof)=ArkSurface.Levels(p);
+            int top=p.WorldOffset.y+ground+roof+1; // the cloud row itself is sheltered
+            for(int y=p.WorldOffset.y;y<p.WorldOffset.y+p.WorldSize.y;y++)
             for(int x=p.WorldOffset.x;x<p.WorldOffset.x+p.WorldSize.x;x++)
             {
                 int c=Grid.XYToCell(x,y);
-                if((uint)c>=(uint)__0.Length||__0[c]!=255)continue;
-                __0[c]=(byte)SubWorld.ZoneType.Wasteland;
+                if((uint)c>=(uint)__0.Length||(__0[c]==255)==(y>=top))continue;
+                var zone=y>=top?SubWorld.ZoneType.Space:SubWorld.ZoneType.Wasteland;
+                __0[c]=y>=top?(byte)255:(byte)zone;
                 var zones=__instance.worldZoneTypes;
-                if(zones!=null&&c<zones.Length)zones[c]=SubWorld.ZoneType.Wasteland;
+                if(zones!=null&&c<zones.Length)zones[c]=zone;
             }
         }
     }
 
     // The simulation and the biome texture are built in separate passes. Append the
-    // same bounded polygon during both passes, without changing the stored Voronoi map.
+    // same bounded polygons during both passes, without changing the stored Voronoi map.
     [HarmonyPatch]
     static class ArkSurface
     {
@@ -58,33 +60,48 @@ namespace ONI_ARK
             yield return AccessTools.Method(typeof(SubworldZoneRenderData),"GenerateTexture");
             yield return AccessTools.Method(typeof(SubworldZoneRenderData),"OnActiveWorldChanged");
         }
-        internal static int Roof(WorldContainer p)
+        static bool Barrier(WorldContainer p,int y,bool glass)
         {
-            int ground=Frontier.Surface(p.WorldSize.y-p.HiddenYOffset);
-            int roof=Frontier.Roof;
-            int old=Grid.XYToCell(p.WorldOffset.x+6,p.WorldOffset.y+ground+17);
-            if(Grid.IsValidCell(old)&&Grid.Element!=null&&Grid.Element[old]!=null&&
-               (Grid.Element[old].id==ArkCloud.Id||Grid.Element[old].id==SimHashes.Glass))roof=17;
-            return roof;
+            foreach(int x in new[]{ArkVeil.Marker,6})
+            {
+                int c=Grid.XYToCell(p.WorldOffset.x+x,p.WorldOffset.y+y);
+                if(!Grid.IsValidCell(c)||Grid.Element==null||Grid.Element[c]==null)continue;
+                var id=Grid.Element[c].id;
+                if(id==ArkCloud.Id||glass&&id==SimHashes.Glass)return true;
+            }
+            return false;
         }
-        static void Prefix(out WorldDetailSave.OverworldCell __state)
+        // The end of the cloud row is walled in and cannot be dug. It tells
+        // apart the maps of each release before the printing pod has loaded:
+        // current, 1.8 to 1.11, and older.
+        internal static (int ground,int roof) Levels(WorldContainer p)
+        {
+            int h=p.WorldSize.y-p.HiddenYOffset,old=Frontier.OldSurface(h);
+            int ground=Frontier.Surface(h);
+            if(Barrier(p,ground+Frontier.Roof,false))return (ground,Frontier.Roof);
+            if(Barrier(p,old+Frontier.Roof,false))return (old,Frontier.Roof);
+            return Barrier(p,old+17,true)?(old,17):(ground,Frontier.Roof);
+        }
+        static void Prefix(out WorldDetailSave.OverworldCell[] __state)
         {
             __state=null;
             var map=SaveLoader.Instance?.clusterDetailSave?.overworldCells;
             var p=ClusterManager.Instance?.WorldContainers?.Find(w=>w!=null&&w.IsStartWorld);
             if(map==null || p==null || !Frontier.Ours(p.worldName))return;
-            int ground=Frontier.Surface(p.WorldSize.y-p.HiddenYOffset);
-            int roof=Roof(p);
-            var band=new Rect(p.WorldOffset.x,p.WorldOffset.y+ground,
-                              p.WorldSize.x,roof);
-            __state=new WorldDetailSave.OverworldCell{
-                poly=new Polygon(band),zoneType=SubWorld.ZoneType.Wasteland,tags=new TagSet()
+            var (ground,roof)=Levels(p);
+            WorldDetailSave.OverworldCell Band(int from,int to,SubWorld.ZoneType zone)=>new WorldDetailSave.OverworldCell{
+                poly=new Polygon(new Rect(p.WorldOffset.x,p.WorldOffset.y+from,p.WorldSize.x,to-from)),
+                zoneType=zone,tags=new TagSet()
             };
-            map.Add(__state);
+            // Native biomes reach above the new cloud. Only the part beyond is space.
+            __state=new[]{Band(ground-Frontier.Soil,ground+roof+1,SubWorld.ZoneType.Wasteland),
+                          Band(ground+roof+1,p.WorldSize.y,SubWorld.ZoneType.Space)};
+            map.AddRange(__state);
         }
-        static void Finalizer(WorldDetailSave.OverworldCell __state)
+        static void Finalizer(WorldDetailSave.OverworldCell[] __state)
         {
-            if(__state!=null)SaveLoader.Instance?.clusterDetailSave?.overworldCells?.Remove(__state);
+            var map=SaveLoader.Instance?.clusterDetailSave?.overworldCells;
+            if(__state!=null&&map!=null)foreach(var cell in __state)map.Remove(cell);
         }
     }
 }

@@ -30,7 +30,7 @@ def build(folder):
     mod = (SRC/"mod.yaml").read_text(encoding="utf-8-sig")
     require('staticID: "testMod-Cuora"' in mod, "Changed save identity")
     mod = re.sub(r"(?m)^title:.*$", "title: "+json.dumps(TITLE,ensure_ascii=False), mod)
-    mod = re.sub(r"(?m)^description:.*$", 'description: "首次选标准安装（约 51 MB）或完整安装（约 1.20 GB），招募池均为 12 人。可从 GitHub 自动下载，或在「资源包」中导入离线 ZIP。请先备份，安装完成后按提示重启。"', mod)
+    mod = re.sub(r"(?m)^description:.*$", 'description: "首次选标准安装（约 49 MB）或完整安装（约 1.19 GB），标准招募 12 人，完整招募全部干员。可从 GitHub 自动下载，或在「资源包」中导入离线 ZIP。请先备份，安装完成后按提示重启。"', mod)
     files = {"ONI_ARK.dll": assembly, "mod.yaml": mod.encode("utf8"), "mod_info.yaml": yaml.encode("utf8")}
     content = folder/"content"
     require(not folder.exists(), "Use a fresh folder to preserve releases")

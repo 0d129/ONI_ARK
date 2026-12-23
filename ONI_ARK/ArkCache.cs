@@ -18,7 +18,7 @@ namespace ONI_ARK
     {
         // Individual downloads and the two GitHub source archives must agree.
         internal static string Revision(bool starter)=>starter?
-            "409e12d126dcf82951458910d8dc2ed43604b4aa":"0a9b11bc35d817c420517804a670d7977ad252e0";
+            "3a4593d880f6474dc60b2610f17a94a7d8bea265":"5785b90b77914cf1b0de8b04c587bf33ad636b31";
 
         internal sealed class Bundle
         {

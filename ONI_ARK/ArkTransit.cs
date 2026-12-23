@@ -400,11 +400,14 @@ namespace ONI_ARK
             if(focus!=null)SelectTool.Instance.Select(null,true);
             foreach(var go in retired)Release(go);
             foreach(var go in impact)Crush(go);
+            int wake=Cell(position+(shape.Classic?-dx*(shape.Half+1):dx>0?-27:26),shape.Classic?0:-1);
             foreach(int c in rock)
             {
                 var e=Grid.Element[c];
+                // Leave the rubble in the wake. At the point of impact it would
+                // be inside the hull that has just taken the place of the rock.
                 if(e.IsSolid&&Grid.Mass[c]>0)
-                    e.substance.SpawnResource(Grid.CellToPosCCC(c,Grid.SceneLayer.Ore),Grid.Mass[c]*.5f,
+                    e.substance.SpawnResource(Grid.CellToPosCCC(wake,Grid.SceneLayer.Ore),Grid.Mass[c]*.5f,
                         Grid.Temperature[c],Grid.DiseaseIdx[c],Grid.DiseaseCount[c]/2);
                 SimMessages.ReplaceElement(c,SimHashes.Vacuum,CellEventLogger.Instance.TemplateLoader,0,295.15f,255,0,-1);
             }

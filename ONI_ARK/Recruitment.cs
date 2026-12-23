@@ -9,6 +9,14 @@ namespace ONI_ARK
     // Keep the game's database intact for world loading and scripted events.
     internal static class Recruitment
     {
+        // The standard download ships the twelve curated operators. Whoever has
+        // the full set of packs, here or in the offline edition, may recruit all.
+        internal static bool Everyone =>
+#if ARK_ONLINE
+            WorkshopLoader.Cache?.Full == true;
+#else
+            true;
+#endif
         internal static readonly List<Personality> Pool = new List<Personality>();
         internal static int Count => Pool.Count;
 
@@ -131,7 +139,7 @@ namespace ONI_ARK
             }, false, __instance);
             menu.CustomizeEmptyRow("随机招募", Assets.GetSprite("ui_duplicant_any_selection"));
             if (menu.selectedLabel != null) menu.selectedLabel.SetText("干员档案");
-            menu.openButton.GetComponent<ToolTip>()?.SetSimpleTooltip("从候选名单中调任一名干员。\n档案决定两项兴趣与一项特长。另选的技能偏好也会保留。");
+            menu.openButton.GetComponent<ToolTip>()?.SetSimpleTooltip("从候选名单中调任一名干员。\n有专属档案的干员由档案决定两项兴趣与一项特长，其余随机生成。另选的技能偏好也会保留。");
             menu.openButton.ClearOnClick();
             menu.openButton.onClick += () =>
             {

@@ -105,7 +105,7 @@ public class Structure:KMonoBehaviour{public void UpdatePosition(){}}
 public class AccessControl:KMonoBehaviour{public void SetRegistered(bool value){}}
 public class FakeFloorAdder:KMonoBehaviour{public void SetFloor(bool value){}}
 public class Ladder:KMonoBehaviour{public bool isPole;public int[] offsets={0};}
-public class Light2D:KMonoBehaviour{public void FullRefresh(){}}
+public class Light2D:KMonoBehaviour{public MaterialPropertyBlock materialPropertyBlock=new();public Transform transform=>gameObject.transform;public void FullRefresh(){}}
 public class ElementConsumer:KMonoBehaviour{public bool IsSimActive;public void UpdateSimData(){}}
 public class ElementEmitter:KMonoBehaviour{public bool IsSimActive;public void OnSimActivate(){}}
 public class SimCellOccupier:KMonoBehaviour {
@@ -159,8 +159,10 @@ public static partial class Grid{
  public static HashSet<int> FakeFloor=new(); public static int OffsetCell(int c,int offset)=>c+offset;
 }
 public static partial class SimMessages{
- public static void SetInsulation(int c,float v){} public static void ClearCellProperties(int c,byte v,int i){}
- public static void SetCellProperties(int c,byte v,int i){} public static void SetStrength(int c,int i,float v){}
+ public static void SetInsulation(int c,float v){} 
+ static readonly System.Reflection.MethodInfo guard=typeof(ONI_ARK.ArkVeilGuard).GetMethod("Prefix",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic);
+ public static void ClearCellProperties(int c,byte v,int i){var a=new object[]{c,v};guard.Invoke(null,a);Grid.Properties[c]&=(byte)~(byte)a[1];}
+ public static void SetCellProperties(int c,byte v,int i)=>Grid.Properties[c]|=v; public static void SetStrength(int c,int i,float v){}
 }
 
 // Run in isolation: no test grid slots or live voyage managers are replaced.

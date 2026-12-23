@@ -24,6 +24,7 @@ namespace ONI_ARK
             Recruitment.Reset();
             var template = db.Personalities.GetPersonalityFromNameStringKey("Meep");
             if (template == null) return;
+            ArkTemper.Learn(db.Personalities.resources.FindAll(p => p.model == template.model));
             var s = db.AccessorySlots;
             var parts = new Dictionary<string, AccessorySlot>
             {
@@ -45,7 +46,7 @@ namespace ONI_ARK
                 Debug.LogWarning("[ONI_ARK] Unsupported outfit selector, skipping registration.");
                 return;
             }
-            bool Register(int skin, string animation, string key, string display, bool recruit)
+            bool Register(int skin, string animation, string key, string display, bool curated)
             {
                 if (db.Personalities.GetPersonalityFromNameStringKey(key) != null) return false;
                 var anim = Assets.GetAnim(animation);
@@ -81,9 +82,11 @@ namespace ONI_ARK
 
                 Builds[build] = skin;
                 var personality = Create(template,key,display,skin);
-                personality.startingMinion = recruit;
+                // The game's own starter flag stays with the curated crew. It feeds
+                // screens and random draws elsewhere that never read our pool.
+                personality.startingMinion = curated;
                 db.Personalities.Add(personality);
-                if (recruit) Recruitment.Add(personality);
+                if (curated || Recruitment.Everyone) Recruitment.Add(personality);
                 return true;
             }
             Register(Skin, Animation, PersonalityKey, "蛇屠箱", true);
@@ -115,7 +118,7 @@ namespace ONI_ARK
                 }
                 ArkTextures.Sync();
                 Debug.Log("[ONI_ARK] Additional operator registrations "+registered+"/"+total);
-                Debug.Log("[ONI_ARK] Recruitable operators: "+Recruitment.Count);
+                Debug.Log("[ONI_ARK] Recruitable operators: "+Recruitment.Count+(Recruitment.Everyone?" (full set)":" (curated)"));
             }
         }
 

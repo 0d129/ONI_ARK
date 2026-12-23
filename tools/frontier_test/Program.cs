@@ -45,7 +45,8 @@ var worlds=SettingsCache.worlds.worldCache;
 var clusters=SettingsCache.clusterLayouts.clusterCache;
 foreach(var prefix in new[]{"","expansion1::"}){
  var name=prefix+"worlds/Terra";
- worlds[name]=new World{filePath=name,worldsize=new(256,384)};
+ worlds[name]=new World{filePath=name,worldsize=new(256,384),subworldFiles=new(){
+  new(){name=prefix+"subworlds/sandstone/SandstoneMiniWater",minCount=2},new(){name=prefix+"subworlds/marsh/HotMarsh",minCount=3}}};
  clusters[prefix+"clusters/"+(prefix==""?"SandstoneDefault":"VanillaSandstoneCluster")]=new ClusterLayout{
     worldPlacements=new(){new WorldPlacement{world=name}}};
 }
@@ -55,52 +56,94 @@ Check(clusters["clusters/SandstoneDefault"].worldPlacements[0].world=="worlds/Te
       worlds["worlds/Terra"].worldsize.x==256,"vanilla mutated");
 var world=worlds[Frontier.WorldKey];
 Check(world.worldsize.x==384&&world.worldsize.y==256,"dimensions");
+Check(world.subworldFiles[0].minCount==1&&world.subworldFiles[1].minCount==3&&worlds["worlds/Terra"].subworldFiles[0].minCount==2,"private biome counts");
+Check(world.startingBasePositionHorizontal.max<.5f&&worlds["worlds/Terra"].startingBasePositionHorizontal.max==0,"start biome under harbour");
 var home=new TemplateContainer{buildings=new(){new Prefab{id="Headquarters"},new Prefab{id="Tile"},new Prefab{id="RationBox"}}};
-var templates=new List<TemplateSpawning.TemplateSpawner>{new(){container=home},new(){bounds=new(){yMax=230}},new(){bounds=new(){yMax=100}}};
+// Two ruins that end up in the sky share a column, one geyser is too tall to sink.
+var geyser=new TemplateSpawning.TemplateSpawner{position=new(202,215),bounds=new(200,210,10,20)};
+var gate=new TemplateSpawning.TemplateSpawner{position=new(205,185),bounds=new(203,180,6,8)};
+var deep=new TemplateSpawning.TemplateSpawner{position=new(205,145),bounds=new(203,140,8,10)};
+var tower=new TemplateSpawning.TemplateSpawner{position=new(90,150),bounds=new(90,60,8,190)};
+var templates=new List<TemplateSpawning.TemplateSpawner>{new(){container=home},geyser,gate,deep,tower};
 var sim=new WorldgenSimData();
+ElementLoader.FindElementByHash(SimHashes.Unobtanium).hardness=255;
+void Native(){
+ for(int i=0;i<Grid.N;i++){
+  int row=i/Grid.WidthInCells,col=i%Grid.WidthInCells;
+  bool border=col<3||row<3||col%64==0,hot=row<20;
+  sim.cells[i].SetValues((ushort)(border?SimHashes.Unobtanium:SimHashes.Granite),hot?1500:300,1000);
+ }}
+Native();
 var data=new Klei.Data();
 void Generate(World w)=>typeof(FrontierTerrain).GetMethod("Prefix",BindingFlags.Static|BindingFlags.NonPublic)
   .Invoke(null,new object[]{new WorldGenSettings{world=w},sim,data,templates});
 Generate(worlds["worlds/Terra"]);
-Check(templates.Count==3 && sim.cells.All(x=>x.mass==0),"ordinary game changed");
+Check(templates.Count==5 && sim.cells.All(x=>x.mass==1000),"ordinary game changed");
 Generate(world);
-Check(templates.Count==2 && templates[0].container.buildings.Count==2 && home.buildings.Count==3,"template isolation");
+Check(templates.Count==4 && !templates.Contains(tower) && templates[0].container.buildings.Count==9 && home.buildings.Count==3,"template isolation");
 int y=Frontier.Surface(Grid.HeightInCells);
 Grid.pod=Grid.XYToCell(data.gameSpawnData.baseStartPos.x,data.gameSpawnData.baseStartPos.y-1);
-Check(Grid.pod==Grid.XYToCell(24,y+1),"spawn");
+Check(Grid.pod==Grid.XYToCell(Frontier.Home+ArkPlan.PodX,y+2+ArkPlan.PodY),"arrival aboard");
+{
+ var decks=templates[0].container.buildings.Where(b=>b.id=="MetalTile").ToList();
+ Check(decks.Count==7&&decks.All(b=>b.element==SimHashes.Unobtanium&&b.location_y==-2)&&
+  decks.Select(b=>b.location_x).Order().SequenceEqual(Enumerable.Range(-3,7))&&home.buildings[1].id=="Tile","arrival deck");
+}
+// Most of this suite drives the older layout, with the pod left on the shore.
+Grid.pod=Grid.XYToCell(24,y+1);
 for(int i=0;i<Grid.N;i++){
  var cell=sim.cells[i];
  Grid.Element[i]=ElementLoader.elements[cell.idx]; Grid.Mass[i]=cell.mass;
  Grid.Solid[i]=Grid.Element[i].id is not (SimHashes.Water or SimHashes.Oxygen or SimHashes.Vacuum);
 }
 for(int x=6;x<378;x++){
- Check(Grid.Solid[Grid.XYToCell(x,y)],"road");
+ int top=y+Frontier.Rise(x,4711);
+ for(int j=y;j<=top;j++)Check(Grid.Solid[Grid.XYToCell(x,j)],"road and hills");
+ Check(Math.Abs(x-Frontier.Home)>Frontier.Flat||top==y,"level berth");
  Check(Grid.Element[Grid.XYToCell(x,y+Frontier.Roof)].id==ArkCloud.Id && Grid.Solid[Grid.XYToCell(x,y+Frontier.Roof)],"cloud");
  Check(Grid.Element[Grid.XYToCell(x,y+Frontier.Roof+1)].id==SimHashes.Vacuum,"space");
- for(int j=1;j<Frontier.Roof;j++)Check(Grid.Element[Grid.XYToCell(x,y+j)].id==SimHashes.Oxygen,"atmosphere");
+ for(int j=top-y+1;j<Frontier.Roof;j++)Check(Grid.Element[Grid.XYToCell(x,y+j)].id==SimHashes.Oxygen,"atmosphere");
 }
+// Displaced structures keep their own offset, clear the topsoil and never overlap.
+foreach(var t in new[]{geyser,gate,deep}){
+ Check(t.bounds.yMax<y-Frontier.Soil&&t.bounds.yMin>Frontier.Bedrock,"structure sunk");
+ foreach(var o in new[]{geyser,gate,deep})Check(o==t||t.bounds.xMin>o.bounds.xMax||t.bounds.xMax<o.bounds.xMin||
+   t.bounds.yMin>o.bounds.yMax||t.bounds.yMax<o.bounds.yMin,"structures overlap");
+}
+Check(deep.bounds.yMin==140&&geyser.position.y-geyser.bounds.yMin==5&&gate.position.y-gate.bounds.yMin==5,"template registration");
+Check(Grid.Element[Grid.XYToCell(ArkVeil.Marker,y+Frontier.Roof)].id==ArkCloud.Id,"cloud marker in the wall");
+for(int seed=0;seed<1024;seed+=7)for(int x=6;x<378;x++)
+ Check(Frontier.Rise(x,seed) is >=0 and <=4&&Math.Abs(Frontier.Rise(x,seed)-Frontier.Rise(x-1,seed))<=1,"gentle hills");
+Check(Enumerable.Range(100,270).Select(x=>Frontier.Rise(x,4711)).Distinct().Count()>=3,"relief");
+int veins=0,thick=0,thin=99;
+for(int x=0;x<Grid.WidthInCells;x++){
+ thick=Math.Max(thick,Frontier.SoilDepth(x,4711));thin=Math.Min(thin,Frontier.SoilDepth(x,4711));
+ for(int h=0;h<Grid.HeightInCells;h++){
+  int c=Grid.XYToCell(x,h);var id=Grid.Element[c].id;
+  if(h<y-Frontier.Soil){
+   if(id==Originium.Id){
+    veins++;
+    Check(h<=y-Originium.Shallowest&&h>=20&&x%64!=0&&Grid.Mass[c]==Originium.CellKg,"vein placement");
+    foreach(var t in new[]{geyser,gate,deep})Check(x<t.bounds.xMin-2||x>t.bounds.xMax+2||h<t.bounds.yMin-2||h>t.bounds.yMax+2,"vein in a ruin");
+   }else Check(id==(x<3||h<3||x%64==0?SimHashes.Unobtanium:SimHashes.Granite)&&Grid.Mass[c]==1000,"native strata replaced");
+  }else if(h>y+Frontier.Roof)Check(id==SimHashes.Vacuum&&Grid.Mass[c]==0,"open space");
+ }}
+Check(thin>=2&&thick<=Frontier.Soil&&thick>thin,"uneven topsoil");
+Check(veins>300,"originium in the depths "+veins);
+List<(int,int)> Veins(int seed){
+ var list=new List<(int,int)>();
+ Originium.Scatter(seed,384,144,(px,py)=>py>=20,(px,py)=>list.Add((px,py)));return list;
+}
+var sample=Veins(7);
+Check(sample.SequenceEqual(Veins(7))&&!sample.SequenceEqual(Veins(8)),"seeded veins");
+Check(sample.Count(p=>p.Item2<82)>sample.Count(p=>p.Item2>=82),"denser with depth");
+Check(sample.GroupBy(p=>p.Item1/48).Count()==8,"veins across the whole map");
 foreach(int i in Enumerable.Range(0,8)){
- int boreX=ArkRoute.Center(i);
- Check(ArkRoute.At(boreX-3)==i&&ArkRoute.At(boreX+3)==i&&ArkRoute.At(boreX+4)==-1,"berth tolerance");
- Check(Frontier.AccessCap(boreX)&&Grid.Element[Grid.XYToCell(boreX,y-11)].id==SimHashes.Unobtanium,"bore cap");
- for(int dx=-7;dx<=7;dx++)for(int d=11;d<=34;d++){
-  int c=Grid.XYToCell(boreX+dx,y-d);
-  if(d==11||d==34||Math.Abs(dx)==7)Check(Grid.Element[c].id==SimHashes.Unobtanium,"sealed seam");
-  else if(Math.Abs(dx)<=1&&d<=14)Check(Grid.Element[c].id==Originium.Id,"sample layer");
-  else if(d>25)Check(Grid.Element[c].id==SimHashes.Water,"aquifer");
- }
+ int stop=ArkRoute.Center(i);
+ Check(ArkRoute.At(stop-3)==i&&ArkRoute.At(stop+3)==i&&ArkRoute.At(stop+4)==-1,"berth tolerance");
 }
-Check(ArkRoute.Displaced("Mole",-34)&&ArkRoute.Displaced("MoleEgg",4)&&!ArkRoute.Displaced("Mole",-37)
- &&!ArkRoute.Displaced("Hatch",-9)&&!ArkRoute.Displaced("MoleTrap",0),"only displaced voles");
-static void CheckExpedition(int road)
+static void CheckExpedition()
 {
- SimHashes? Terrain(int x,int depth)=>Grid.Element[Grid.XYToCell(x,road-depth)].id;
- int east=ArkRoute.Center(ArkRoute.Count-1);
- Check(ArkRoute.HasWells(_=>true,Terrain),"new terrain qualifies for expedition");
- Check(!ArkRoute.HasWells(_=>true,(_,_)=>SimHashes.SandStone),"legacy terrain has no expedition");
- Check(!ArkRoute.HasWells(x=>x<east,Terrain),"last berth out of range");
- Check(!ArkRoute.HasWells(_=>true,(x,d)=>x==east+1&&d==ArkRoute.Lid?null:Terrain(x,d)),"partial last cap");
- Check(!ArkRoute.HasWells(_=>true,(x,d)=>x==east&&d==ArkRoute.Lid+1?SimHashes.SandStone:Terrain(x,d)),"missing last seam");
  Check(ArkRoute.Samples(0,0,0,(_,_)=>true)==0&&ArkRoute.Samples(-1,255,255,(_,_)=>true)==0,"no samples before opening or away");
  Check(ArkRoute.Samples(0,1,0,(_,_)=>false)==0,"uncredited well needs physical samples");
  int credited=0,spent=0;
@@ -122,7 +165,7 @@ static void CheckExpedition(int road)
  }
  Check(spent==1&&credited==0xff&&eight==600&&reserve==75,"second rollover preserves credit and coolant");
 }
-CheckExpedition(y);
+CheckExpedition();
 double chill=75,clock8=0;
 ArkRoute.Advance(40,7,ref chill,ref clock8);
 Check(chill==35&&clock8==0&&ArkRoute.Next(61,1)==1&&ArkRoute.Next(260,63)==6,"site selection");
@@ -132,7 +175,7 @@ ArkRoute.Advance(300,8,ref chill,ref clock8);
 Check(chill==0&&ArkRoute.Complete(clock8,127)&&!ArkRoute.Complete(clock8,63)&&!ArkRoute.Complete(299.99,255),"campaign");
 ArkRoute.Advance(.2/600,7,ref chill,ref clock8);
 Check(clock8==0,"continuous eight");
-Console.WriteLine("Eight finite wells, docking, samples, cooldown, distinct regions, 300 cycles OK");
+Console.WriteLine("Layers, sunk structures, scattered originium, docking, samples, cooldown, distinct regions, 300 cycles OK");
 // A stationary cable outside a hull row must lose only its cross-hull link.
 foreach(var dir in new[]{-1,1}){
  var section=new ShipCells();section.Row(10,12,dir);
@@ -180,14 +223,41 @@ var zoneHook=typeof(CoveredSimulation).GetMethod("Prefix",P);
 zoneHook.Invoke(null,new object[]{zones,bytes});
 Check(bytes.All(b=>b==255),"other world native zones");
 ClusterManager.Instance.activeWorld.worldName=world.filePath;
-bytes[1000]=4;
-zoneHook.Invoke(null,new object[]{zones,bytes});
-Check(bytes[1000]==4&&bytes[Grid.XYToCell(2,y-90)]!=255&&bytes[Grid.XYToCell(123,y+31)]!=255&&
- bytes[Grid.XYToCell(123,y+33)]==255&&zones.worldZoneTypes[Grid.XYToCell(33,y-1)]==SubWorld.ZoneType.Wasteland,"simulation zones");
-ship=new Landship();
-Run(5);
-Check(Read<bool>("assembled")&&Get(16,-1)?.name=="Outhouse","deployment");
-Check(SimMessages.filled==0,"no terrain wall");
+void CheckZones(int ground,int roof,string label){
+ // Alternate native space and biome zones everywhere, the hook must sort them out.
+ for(int i=0;i<Grid.N;i++)bytes[i]=(byte)(i%3==0?255:4);
+ zoneHook.Invoke(null,new object[]{zones,bytes});
+ for(int i=0;i<Grid.N;i++)Check((bytes[i]==255)==(i/Grid.WidthInCells>ground+roof),label+" row "+i/Grid.WidthInCells);
+ Check(bytes[Grid.XYToCell(4,ground)]==4&&zones.worldZoneTypes[Grid.XYToCell(3,ground)]==SubWorld.ZoneType.Wasteland&&
+  zones.worldZoneTypes[Grid.XYToCell(7,ground+roof+1)]!=SubWorld.ZoneType.Wasteland,label+" zones");
+}
+Check(ArkSurface.Levels(ClusterManager.Instance.activeWorld)==(y,Frontier.Roof),"current map");
+CheckZones(y,Frontier.Roof,"new map");
+// Colonies from earlier releases keep their road and their own cloud or glass roof.
+{
+ int road=Frontier.OldSurface(Grid.HeightInCells),probe=Grid.XYToCell(6,y+Frontier.Roof),marker=Grid.XYToCell(ArkVeil.Marker,y+Frontier.Roof);
+ var cap=Grid.Element[probe];Grid.Element[marker]=Grid.Element[probe]=ElementLoader.FindElementByHash(SimHashes.SandStone);
+ foreach(var (roof,id) in new[]{(Frontier.Roof,ArkCloud.Id),(17,ArkCloud.Id),(17,SimHashes.Glass)}){
+  int c=Grid.XYToCell(6,road+roof);var was=Grid.Element[c];
+  Grid.Element[c]=ElementLoader.FindElementByHash(id);
+  Check(ArkSurface.Levels(ClusterManager.Instance.activeWorld)==(road,roof),"old map "+roof+id);
+  CheckZones(road,roof,"old map "+roof);
+  Grid.Element[c]=was;
+ }
+ Grid.Element[marker]=Grid.Element[probe]=cap;
+}
+// The biome texture gets the two bands only for the duration of the pass.
+{
+ var map=SaveLoader.Instance.clusterDetailSave.overworldCells;map.Add(new());
+ var state=new object[]{null};
+ typeof(ArkSurface).GetMethod("Prefix",P).Invoke(null,state);
+ Check(map.Count==3&&map[1].zoneType==SubWorld.ZoneType.Wasteland&&map[2].zoneType==SubWorld.ZoneType.Space&&
+  map[1].poly.area==new Rect(0,y-Frontier.Soil,384,Frontier.Soil+Frontier.Roof+1)&&
+  map[2].poly.area==new Rect(0,y+Frontier.Roof+1,384,255-y-Frontier.Roof),"zone bands");
+ typeof(ArkSurface).GetMethod("Finalizer",P).Invoke(null,state);
+ Check(map.Count==1,"zone bands removed");map.Clear();
+}
+Console.WriteLine("Space exposure only above the clouds, current and earlier maps OK");
 var layout=new ArkPlan();
 var plan=layout.Blueprint().ToList();
 int walls=0,rim=0;
@@ -211,19 +281,94 @@ void CheckHull(int center){
  if(edge){rim++;Check(Grid.Solid[c],$"hull leak {x},{h}");}else walls++;
  }
 }
+// A new colony: the dais, the ration box and the crew start aboard, and stay aboard.
+{
+ var saved=(solid:(bool[])Grid.Solid.Clone(),element:(Element[])Grid.Element.Clone(),mass:(float[])Grid.Mass.Clone());
+ int shore=Grid.pod;BuildingDef.Pod4x4=true;
+ var dais=Scenario.PlaceBuilding(Cell(H+ArkPlan.PodX,ArkPlan.PodY),0,0,"Headquarters",SimHashes.IronOre);
+ var box=Scenario.PlaceBuilding(Cell(H+17,ArkPlan.PodY),0,0,"RationBox",SimHashes.SandStone);
+ var meals=box.AddComponent<Storage>();meals.items.Add("ration");
+ for(int x=17;x<=23;x++)Scenario.PlaceBuilding(Cell(H+x,8),0,0,"MetalTile",SimHashes.Unobtanium);
+ var plate=Get(H+20,8,ObjectLayer.FoundationTile);
+ var spot=new SocialGatheringPointWorkable();spot.gameObject.transform.position=new(H+18.5f,y+11,0);
+ var social=dais.AddComponent<SocialGatheringPoint>();social.gameObject=dais;social.Seat(spot);
+ var first=new Minion();first.gameObject.transform.position=new(H+21.5f,y+11,0);
+ var nav=first.gameObject.AddComponent<Navigator>();
+ Components.LiveMinionIdentities.Items.Add(first);
+ ship=dais.AddComponent<Landship>();ship.gameObject=dais;
+ // Before the first tick the solid stand-in is already due to open.
+ typeof(Landship).GetMethod("OnSpawn",F).Invoke(ship,null);
+ int row=y+Frontier.Roof;
+ for(int x=5;x<379;x++){
+  int c=Grid.XYToCell(x,row);
+  Check(Grid.Element[c].id==SimHashes.Vacuum&&!Grid.Solid[c]&&Grid.Properties[c]==1,"open gas-tight cloud "+x);
+ }
+ Check(Grid.Element[Grid.XYToCell(ArkVeil.Marker,row)].id==ArkCloud.Id&&Grid.Properties[Grid.XYToCell(200,row+1)]==0&&
+  Grid.Properties[Grid.XYToCell(200,row-1)]==0,"single row and marker");
+ Check(ArkSurface.Levels(ClusterManager.Instance.activeWorld)==(y,Frontier.Roof),"marker identifies the opened map");
+ Run(3);
+ Check(Read<bool>("assembled")&&Pos()==H&&ship.Carried&&Read<int>("harbour")==Grid.XYToCell(24,y+1),"built around the pod");
+ Check(Get(H+20,9)==dais&&Get(H+22,12)==dais&&Get(H+17,9)==box&&Get(H+20,8,ObjectLayer.FoundationTile)==plate&&Landship.Locked(plate),"crew deck reused");
+ Check(!Landship.Locked(dais)&&!Landship.Locked(box),"pod and rations stay ordinary buildings");
+ Check(Get(H-9,1)?.name=="Outhouse"&&Get(16,-1)==null,"latrine aboard");
+ for(int x=19;x<=22;x++)Check(Get(H+x,12,ObjectLayer.FoundationTile)==null&&Get(H+x,8,ObjectLayer.FoundationTile)!=null,"pod headroom");
+ Check(Get(H+18,12,ObjectLayer.FoundationTile)!=null&&ship.Aboard(Cell(H+20,9)),"deck around the pod");
+ // A tile built in the cloud, then pulled down. The veil closes behind it.
+ int nest=Grid.XYToCell(150,row);
+ var tile=Scenario.PlaceBuilding(nest,0,0,"Tile",SimHashes.Granite);SimMessages.SetCellProperties(nest,7,-1);
+ Run(1);Check(Grid.Objects[nest,(int)ObjectLayer.FoundationTile]==tile&&Grid.Solid[nest],"tile in the cloud");
+ SimMessages.ClearCellProperties(nest,7,-1);Util.KDestroyGameObject(tile);
+ Check(Grid.Properties[nest]==1,"cloud keeps its seal");
+ SimMessages.SetCellProperties(nest-Grid.WidthInCells,7,-1);SimMessages.ClearCellProperties(nest-Grid.WidthInCells,7,-1);
+ Check(Grid.Properties[nest-Grid.WidthInCells]==0,"other cells unaffected");
+ Read<Storage>("bunker").fuel=400;
+ foreach(int dir in new[]{1,-1}){
+  Trip(dir);int at=dir==1?H+1:H;
+  Check(Pos()==at&&Get(at+20,9)==dais&&Get(at+19,9)==dais&&Get(at+22,12)==dais&&Get(at+17,9)==box&&meals.items.Count==1,"pod travels "+dir);
+  Check(Get(at+(dir==1?18:23),9)!=dais&&first.gameObject.transform.position.x==at+21.5f&&spot.gameObject.transform.position.x==at+18.5f,"crew and meeting spots follow "+dir);
+ }
+ // West over the old harbour, then far east through the hills.
+ Call("Course",-1);Run(330);
+ Check(Pos()==32&&Read<int>("direction")==0&&Get(52,9)==dais,"past the former dais to the western edge "+Pos());
+ float rubble=Element.dropped;
+ Call("Course",1);Run(1400);
+ Check(Pos()==32+1400/10&&Read<int>("direction")==1&&Get(192,9)==dais,"through the hills "+Pos());
+ Check(Element.dropped>rubble,"rubble");
+ // Every row of a hill is gone up to the furthest cell the hull has covered there.
+ for(int h=-1;h<=2;h++){
+  int bow=layout.Footprint.Where(k=>k.y==h).Max(k=>k.x);
+  for(int x=8;x<=Pos()+bow;x++)Check(!Grid.Solid[Cell(x,h)]||layout.Footprint.Contains((x-Pos(),h)),$"levelled hill {x} row {h}, bow {bow}");
+ }
+ Check(Enumerable.Range(Pos()+30,100).Any(x=>Grid.Solid[Cell(x,-1)]),"hills ahead are untouched");
+ Call("RequestStop");Run(12);CheckHull(Pos());
+ // The harbour, not the dais, anchors the hull after loading.
+ var again=new Landship{gameObject=dais};
+ foreach(string n in new[]{"harbour","initialized","assembled","version","position","surfaceCleared"})
+  typeof(Landship).GetField(n,F).SetValue(again,typeof(Landship).GetField(n,F).GetValue(ship));
+ var found=new object[]{false};
+ Check((bool)typeof(Landship).GetMethod("LocatePort",F).Invoke(again,found)&&
+  (int)typeof(Landship).GetField("origin",F).GetValue(again)==24,"reload far from the harbour");
+ Console.WriteLine("Pod, rations, crew and meeting spots aboard. Cloud passes tiles, hills are rammed, reload OK");
+ typeof(Landship).GetMethod("OnCleanUp",F).Invoke(ship,null);
+ Components.LiveMinionIdentities.Items.Clear();Scenario.supplies.Clear();BuildingDef.Pod4x4=false;Grid.pod=shore;
+ Array.Clear(Grid.Objects);Array.Clear(Grid.Properties);Game.Instance=new Game();Game.gridDrains=0;
+ saved.solid.CopyTo(Grid.Solid,0);saved.element.CopyTo(Grid.Element,0);saved.mass.CopyTo(Grid.Mass,0);
+ SimMessages.filled=0;Element.dropped=0;
+}
+ship=new Landship();
+Run(5);
+Check(Read<bool>("assembled")&&Get(16,-1)?.name=="Outhouse","deployment");
+Check(SimMessages.filled==0,"no terrain wall");
 CheckHull(H);
-foreach(int cap in new[]{15,29,34,74,104,134,164,194})
- Check(Grid.Element[Cell(cap,-2)].id==SimHashes.SandStone,"starter shaft "+cap);
-Check(Grid.Element[Cell(24,-2)].id==SimHashes.Granite&&Grid.Mass[Cell(29,-4)]==1000&&
- Grid.Mass[Cell(74,-4)]==300&&Grid.Mass[Cell(104,-4)]==450,"starting seams");
+for(int x=6;x<240;x++)for(int d=2;d<=4;d++)
+ Check(Grid.Element[Cell(x,-d)].id is SimHashes.SandStone or SimHashes.Dirt or SimHashes.Granite,"no staged ore under the road");
 Check(Scenario.supplies.Count==2&&Scenario.supplies[0].GetComponent<PrimaryElement>().Units==24&&
  Scenario.supplies[1].GetComponent<PrimaryElement>().Units==6,"initial provisions");
 foreach(var t in Fitting.Trim(layout))foreach(var k in t.Cells())
  Check(layout.Rim(k.x,k.y)&&!layout.Hatch(k.x,k.y),"armor outside frame "+k);
-Check(ship.InAtmosphere(Cell(H))&&ship.InAtmosphere(Cell(H,29))&&!ship.InAtmosphere(Cell(H,32))&&ship.InAtmosphere(Cell(H,-2))&&ship.InAtmosphere(Cell(H,-150))&&!ship.InAtmosphere(Cell(H,30)),"exposure bounds");
+Check(ship.InAtmosphere(Cell(H))&&ship.InAtmosphere(Cell(H,29))&&!ship.InAtmosphere(Cell(H,32))&&ship.InAtmosphere(Cell(H,-2))&&ship.InAtmosphere(Cell(H,-150))&&ship.InAtmosphere(Cell(H,30))&&!ship.InAtmosphere(Cell(H,31)),"exposure bounds");
 Check(Get(H-11,17).name=="ResearchCenter"&&Get(H-12,13).name=="Bed","furniture");
 Check(!Landship.Locked(Get(H,4,ObjectLayer.FoundationTile))&&!Landship.Locked(Get(H-12,13)),"editable");
-Check(Grid.Element[Cell(34,-4)].id==Originium.Id&&Grid.Mass[Cell(34,-4)]==120,"starter seam");
 Check(Fitting.All.Where(a=>a.Track).All(a=>a.Y==-1)&&!Fitting.All.Any(a=>Fitting.Retired.Contains(a)),"ground clearance");
 var core=Get(H+7,1);var store=core.GetComponent<Storage>();
 Check(core.name==ArkDock.Power&&core.GetComponent<Building>().PlacementCells.Length==1&&Get(H-10,5)==null,"single power socket");
@@ -442,6 +587,74 @@ Check(Pos()==H+1&&ArkScenery.offset==0&&Read<int>("direction")==0&&store.fuel==b
 Call("Course",-1);Run(2);Call("RequestStop");Run(20);
 Check(Pos()==H&&ArkScenery.offset==0&&Read<int>("direction")==0&&store.fuel==beforeStop-2,"early stop west");
 Check(Fitting.All.Length==33&&Get(H+8,21)!=null,"balloon mount after stop");
+{
+ // Seams, shine and lamp shadows belong to the hull, not to the cell it is on.
+ int Id(string s)=>Shader.PropertyToID(s);
+ var scale=new Vector2(92.41f,87.16f);
+ float Seam(int x,int y,int kind){ArkGleam.Place(x,y,scale);return ArkGleam.Noise((kind+x)*scale.x,(kind+y)*scale.y);}
+ var fixedCells=layout.Footprint.Where(k=>layout.Inside(k.x,k.y)).ToList();
+ var at=Grid.CellToXY(Cell(H));
+ float[] Seams(int dx)=>fixedCells.SelectMany(k=>new[]{1,2,5}.Select(n=>Seam(at.x+dx+k.x,at.y+k.y,n))).ToArray();
+ var sewn=Seams(0);
+ Check(Seam(at.x-40,at.y,2)==PerlinSimplexNoise.noise((2+at.x-40)*scale.x,(2+at.y)*scale.y),"shore seams stay native");
+
+ var part=new Mesh();ArkGleam.Bound=true;ArkGleam.Mark(4,8,17);ArkGleam.Mark(8,12,31);
+ ArkGleam.Split(part,new(){0,1,2,4,5,6,2,3,0,6,7,4,8,9,10},0);
+ Check(part.subMeshCount==5&&part.parts[4].SequenceEqual(new[]{8,9,10})&&part.parts[2].Count==0&&part.parts[0].SequenceEqual(new[]{0,1,2,2,3,0})&&part.parts[1].SequenceEqual(new[]{4,5,6,6,7,4}),"split mesh");
+ var plain=new Mesh();ArkGleam.Split(plain,new(){0,1,2},0);
+ Check(plain.subMeshCount==1&&plain.parts[0].Count==3,"shore mesh untouched");
+
+ var lamp=new Light2D{gameObject=new GameObject("lamp")};
+ void Light(int keel){Array.Clear(Grid.LightCount);for(int x=3;x<=7;x++)Grid.LightCount[Cell(keel+x,9)]=1;}
+ Light(H);Run(1);
+ float? weave=null;int frames=0,crossed=0;double lastGlow=double.NaN;int seat=Pos();
+ Call("Course",1);
+ for(int step=0;step<30;step++)
+ {
+  int keel=Pos();Run(1);
+  if(Pos()!=keel){crossed++;if(crossed==2)Call("RequestStop");}   // light follows a tick later
+  var hull=ArkScenery.Hull;float shift=ArkScenery.Moving?.Shift??0;
+  lamp.gameObject.transform.position=new Vector3(hull.KeelX+5.5f,at.y+9.5f,0);
+  double glow=ArkGleam.Lamp(lamp.gameObject.transform).x;
+  Check(double.IsNaN(lastGlow)||glow>=lastGlow-1e-3&&glow-lastGlow<.3,"lamp jumps "+(glow-lastGlow));lastGlow=glow;
+  Graphics.drawn.Clear();
+  Dictionary<int,object> Tile(int x)
+  {
+   var one=new Mesh();ArkGleam.Mark(0,4,x);ArkGleam.Split(one,new(){0,1,2},0);
+   Graphics.drawn.Clear();ArkGleam.Draw(one,default,new Material((Shader)null),0,x/16);
+   return Graphics.drawn.Single().with;
+  }
+  var with=Tile(hull.KeelX+5);
+  // Klei/TiledBlock: uv = world*st.xy*0.1538 + eye*st.zw
+  var st=(Vector4)with[Id("_NormalTex_ST")];
+  float uv=(hull.KeelX+shift+5.25f)*st.x*.15384616f+(150+12*1.5f)*st.z;uv-=MathF.Floor(uv);
+  weave??=uv;float gap=MathF.Abs(uv-weave.Value);
+  Check(Math.Min(gap,1-gap)<.002f&&(float)with[Id("_Frequency")]==0,"shine slides "+gap);
+  if(hull.Own)
+  {
+   var map=((Texture2D)with[Id("_SolidDigAmountTex")]).data;
+   for(int k=1;k<=9;k++)
+   {
+    var info=(Vector4)Tile(hull.KeelX+k)[Id("_WorldSizeInfo")];
+    float spot=hull.KeelX+shift+k+.5f,seen=spot*info.z*Grid.WidthInCells;
+    Check(Math.Abs(seen-(hull.KeelX+k+.5f))<.06f,"hull lookup "+(seen-hull.KeelX-k));
+    Check(Math.Abs(spot*info.z*info.x-spot)<.01f,"screen light position");
+    Check((map[(at.y+9)*Grid.WidthInCells+(int)seen].a==255)==(k>=3&&k<=7),"lamp shadow at "+k+" step "+step);
+   }
+   Check(ReferenceEquals(ArkGleam.Beam(lamp).values[Id("_PropertyWorldLight")],with[Id("_SolidDigAmountTex")]),"lamp map");
+   frames++;
+  }
+  else Check(ReferenceEquals(ArkGleam.Beam(lamp).values[Id("_PropertyWorldLight")],PropertyTextures.instance.native),"native map at anchor");
+  Light(Pos());
+ }
+ Check(crossed>=2&&frames>15&&ArkScenery.offset==0&&Read<int>("direction")==0,"voyage for shading "+crossed+" "+frames);
+ Check(Seams(Pos()-seat).SequenceEqual(sewn),"seams changed under way");
+ var shoreLamp=new Light2D{gameObject=new GameObject("shore")};shoreLamp.gameObject.transform.position=new Vector3(at.x-40,at.y,0);
+ Check(ArkGleam.Lamp(shoreLamp.gameObject.transform).x==at.x-40,"shore lamp");
+ Array.Clear(Grid.LightCount);
+ while(Pos()!=H){int was=Pos();Trip(-1);Check(Pos()==was-1,"return after shading test");}
+ Console.WriteLine($"Hull seams, shine, lamps and shadows steady over {crossed} cells, {frames} frames OK");
+}
 var bed=Get(H-12,13);var sleeper=new object();
 bed.GetComponent<Workable>().worker=sleeper;Trip();
 Check(Pos()==H+1&&Get(H-11,13)==bed&&bed.GetComponent<Workable>().worker==sleeper,"occupied bed");
@@ -646,12 +859,13 @@ void Field(string name,object value)=>typeof(Landship).GetField(name,F).SetValue
 Field("initialized",true);Field("cargo",new float[]{42});Field("energy",new float[]{42*295});
 Grid.Element[Cell(68,16)]=ElementLoader.FindElementByHash(SimHashes.Glass);
 Grid.Element[Cell(69,16)]=ElementLoader.FindElementByHash(SimHashes.Glass);Grid.Foundation[Cell(69,16)]=true;
+Grid.Solid[Cell(68,16)]=Grid.Solid[Cell(69,16)]=true;
 BackwallManager.data[Cell(78,4)]=(ElementLoader.FindElementByHash(SimHashes.SandStone),100);
 BackwallManager.data[Cell(79,4)]=(ElementLoader.FindElementByHash(SimHashes.SandStone),75);
 BackwallManager.data[Cell(80,4)]=(ElementLoader.FindElementByHash(SimHashes.Granite),100);
 float before=Element.dropped;Run(5);
 Check(!BackwallManager.HasBackwall(Cell(78,4))&&BackwallManager.data.Count==2,"old sand wall signature");
-Check(Grid.Element[Cell(68,16)].id==ArkCloud.Id&&Grid.Element[Cell(69,16)].id==SimHashes.Glass,"legacy ceiling and protected player tile");
+Check(Grid.Element[Cell(68,16)].id==SimHashes.Vacuum&&(Grid.Properties[Cell(68,16)]&1)==1&&Grid.Element[Cell(69,16)].id==SimHashes.Glass,"legacy ceiling and protected player tile");
 Check(Pos()>48 && Get(38,0)==legacy && legacy.GetComponent<Deconstructable>().allowDeconstruction,"old berth");
 Check(Element.dropped-before==42 && Read<float[]>("cargo")[0]==0,"legacy cargo");
 Check(Read<Storage>("bunker").fills==0,"legacy fuel preserved");
