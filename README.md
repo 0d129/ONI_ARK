@@ -1,6 +1,6 @@
 # 罗德岛 · 横越荒原
 
-**ONI_ARK 1.13.2 测试版**　·　《明日方舟》×《缺氧》非官方同人模组
+**ONI_ARK 1.13.3 测试版**　·　《明日方舟》×《缺氧》非官方同人模组
 
 把基地建在一艘五层陆行舰里。靠泊时派干员下矿，装满货舱，再让全员归舰。履带开始转动后，舱内的干员仍能工作，水管、电网、运输轨道和自动化设备随基地一起移动。
 
@@ -61,7 +61,7 @@
 dotnet build ONI_ARK/ONI_ARK.csproj -c Release -p:ArkOnline=true -p:DeployMod=false
 dotnet run --project tools/frontier_test -c Release
 dotnet run --project tools/offline_test -c Release
-python -B tools/workshop_online.py local/workshop/1.13.2-beta.1
+python -B tools/workshop_online.py local/workshop/1.13.3-beta.1
 ```
 
 最后一步使用 Python 3.11 或更高版本，需要一个尚不存在的输出目录。生成的 ZIP 根目录只含 `ONI_ARK.dll`、`mod.yaml` 和 `mod_info.yaml`。命令不会发布或自动安装。开发版离线构建另需本机生成的完整资源。
