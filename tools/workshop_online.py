@@ -18,7 +18,7 @@ def build(folder):
     version = re.search(r"(?m)^version: *(\d+\.\d+\.\d+) *$", yaml).group(1)
     assembly = (BIN / "ONI_ARK.dll").read_bytes()
     require(100000 < len(assembly) < 1024 * 1024, "Expected the small online DLL")
-    for key in (b"WorkshopLoader", b"ArkCache", b"EnsureView", b"ArkHold", b"ArkRoute",
+    for key in (b"WorkshopLoader", b"ArkCache", b"OfflineImport", b"AddOptions", b"get_Full", b"EnsureView", b"ArkHold", b"ArkRoute",
                 b"ArkPowerSocketConfig", b"ToggleRecall", b"ONI_ARK.roster", b"ONI_ARK.index"):
         require(key in assembly, "Missing feature " + repr(key))
     for key in (b"SeaTrial", b"LabShore", b"SeaLab", b"M42Cycle", b"ArkWindowsExit", b"SeaFilm"):
@@ -30,7 +30,7 @@ def build(folder):
     mod = (SRC/"mod.yaml").read_text(encoding="utf-8-sig")
     require('staticID: "testMod-Cuora"' in mod, "Changed save identity")
     mod = re.sub(r"(?m)^title:.*$", "title: "+json.dumps(TITLE,ensure_ascii=False), mod)
-    mod = re.sub(r"(?m)^description:.*$", 'description: "首次启用从 GitHub 下载约 51 MB 资源，完成后重启。新建「罗德岛 · 横越荒原」，在舰桥研究站选择归舰、开井和行驶。请先备份存档。"', mod)
+    mod = re.sub(r"(?m)^description:.*$", 'description: "首次选标准安装（约 51 MB）或完整安装（约 1.20 GB），招募池均为 12 人。可从 GitHub 自动下载，或在「资源包」中导入离线 ZIP。请先备份，安装完成后按提示重启。"', mod)
     files = {"ONI_ARK.dll": assembly, "mod.yaml": mod.encode("utf8"), "mod_info.yaml": yaml.encode("utf8")}
     content = folder/"content"
     require(not folder.exists(), "Use a fresh folder to preserve releases")
