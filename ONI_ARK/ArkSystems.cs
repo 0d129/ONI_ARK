@@ -56,7 +56,10 @@ namespace ONI_ARK
                    (ft==typeof(HandleVector<int>.Handle)&&
                     (field.Name.EndsWith("PartitionerEntry",StringComparison.OrdinalIgnoreCase)||
                      field.Name.EndsWith("ChangedEntry",StringComparison.Ordinal)))||
-                   (ft==typeof(Extents)&&(field.Name=="ladderDetectionExtents"||
+                   // End caps look for a like neighbour beside this footprint,
+                   // and a heater warms it. Both read it once, on spawn.
+                   (ft==typeof(Extents)&&((field.Name=="extents"&&t.Assembly==typeof(Building).Assembly)||
+                       field.Name=="ladderDetectionExtents"||
                        (t==typeof(LogicDuplicantSensor)&&field.Name=="pickupableExtents")))||
                    (t==typeof(LogicGateVisualizer)&&field.Name=="visChildren")||Ports.Contains(ft.Name)||
                    (ft.IsArray&&Ports.Contains(ft.GetElementType().Name)))list.Add(field);
@@ -124,6 +127,10 @@ namespace ONI_ARK
                 {
                     if(comp==null||!comp.isSpawned||comp is Building||comp is Structure)continue;
                     Cache(comp);
+                    // Neighbours announced themselves while half the ship had
+                    // moved. Look again once every slot and footprint is in place.
+                    if(Caps(comp.GetType()) is MethodInfo caps)
+                        validate.Add(()=>{if(comp!=null&&comp.isSpawned)caps.Invoke(comp,null);});
                     if(comp is RequireOutputs output)
                     {
                         // Clearing Grid.Objects notifies the old port immediately.
@@ -186,6 +193,13 @@ namespace ONI_ARK
                 detach.Add(()=>logic.onElemRemoved?.Invoke(element));
                 attach.Add(()=>logic.onElemAdded?.Invoke(element));
             }
+        }
+        static readonly Dictionary<Type,MethodInfo> capped=new Dictionary<Type,MethodInfo>();
+        static MethodInfo Caps(Type type)
+        {
+            if(capped.TryGetValue(type,out var known))return known;
+            return capped[type]=Fields(type).Any(f=>f.Name=="extents")
+                ?type.GetMethod("UpdateEndCaps",BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic,null,Type.EmptyTypes,null):null;
         }
         static MethodInfo Method(Type t,string name,params Type[] args)
         {

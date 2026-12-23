@@ -32,6 +32,18 @@ public class GameScenePartitioner{
   var entry=scenePartitionerEntries.GetData(h);entry.x=x;entry.y=y;
  }
 }
+// Same arithmetic as the game: end caps and exhaust heat read a footprint cached at spawn.
+public class AnimTileable:KMonoBehaviour{
+ public Extents extents;public HandleVector<int>.Handle partitionerEntry;public bool left,right;public int refreshed;
+ void UpdateEndCaps(){
+  refreshed++;
+  int cell=Grid.PosToCell(gameObject);var at=Grid.CellToXY(cell);
+  bool Same(int c)=>Grid.Objects[c,(int)ObjectLayer.Building]?.GetComponent<AnimTileable>()!=null;
+  left=!Same(Grid.OffsetCell(cell,extents.x-at.x-1,0));right=!Same(Grid.OffsetCell(cell,extents.x-at.x+extents.width,0));
+ }
+ public void Spawned()=>UpdateEndCaps();
+}
+public class SpaceHeater:KMonoBehaviour{public Extents extents;}
 public class LogicEventSender:ILogicUIElement{public int GetLogicUICell()=>cell;public int cell;public int value;}
 public class LogicPorts:KMonoBehaviour{public int cell;public List<LogicEventSender> inputPorts=new(),outputPorts=new();}
 public class Constructable:KMonoBehaviour{public HandleVector<int>.Handle solidPartitionerEntry;public Extents ladderDetectionExtents;}
@@ -344,7 +356,56 @@ internal static class AutomationChecks{
    Grid.Solid[src]=oldSolid;Grid.Solid[dst]=newSolid;Grid.DupePassable[dst]=passable;Grid.HasDoor[dst]=door;
   }
  }
+ static void EndCaps(){
+  const int layer=(int)ObjectLayer.Building;
+  // Tables at 3, 5 and 7 as on the mess deck, then a joined pair and a heater.
+  int[] seats={0,2,4,7,8};int y=30,at=50,first=0;
+  var partition=GameScenePartitioner.Instance.scenePartitionerEntries.entries;
+  var tables=new List<AnimTileable>();var live=new HashSet<GameObject>();
+  GameObject Place(int x,string id){
+   var go=new GameObject(id);go.transform.position=new(at+x,y,0);
+   var b=go.AddComponent<BuildingComplete>();b.Def=new BuildingDef(id);b.last=Grid.XYToCell(at+x,y);b.PlacementCells=new[]{b.last};
+   Grid.Objects[b.last,layer]=go;live.Add(go);return go;
+  }
+  foreach(int x in seats){
+   var table=Place(x,"DiningTable").AddComponent<AnimTileable>();tables.Add(table);
+   table.extents=new Extents{x=at+x,y=y,width=1,height=1};
+   table.partitionerEntry=new(9000+x);partition[9000+x]=new ScenePartitionerEntry{obj=table.gameObject,x=at+x-1,y=y-1};
+  }
+  var heater=Place(11,"SpaceHeater").AddComponent<SpaceHeater>();heater.extents=new Extents{x=at+11,y=y,width=2,height=2};
+  foreach(var t in tables)t.Spawned();
+  void Check(string step){
+   for(int i=0;i<seats.Length;i++){
+    var t=tables[i];
+    if(t.left!=(seats[i]!=8)||t.right!=(seats[i]!=7))throw new Exception($"table {seats[i]} lost a side after {step}: {t.left} {t.right}");
+    var entry=partition[t.partitionerEntry.id];
+    if(entry.x!=at+seats[i]-1||entry.y!=y-1)throw new Exception("table subscription after "+step);
+   }
+   if(step!="placement"&&tables[0].refreshed<1)throw new Exception("caps not refreshed");
+   if(heater.extents.x!=at+11||heater.extents.y!=y||heater.extents.width!=2)throw new Exception("heater warms the old spot after "+step);
+  }
+  Check("placement");
+  foreach(int dx in new[]{1,1,1,-1,-1,0,-1,1}){
+   first=Grid.XYToCell(at,y);
+   var map=new ONI_ARK.ShipCells();
+   if(dx==0)for(int i=0;i<12;i++)map.Column(first+i,first+i);else map.Row(first,first+11,dx);
+   var slots=live.Select(go=>(Grid.PosToCell(go),layer,go,false)).ToList();
+   var motion=new ONI_ARK.ArkMotion(dx,map,live,slots);
+   // The game reports every changed slot to its neighbours, once while the
+   // hull is half moved and again whenever something nearby is built.
+   foreach(var t in tables)t.Spawned();
+   motion.Move();foreach(var t in tables){t.left=t.right=false;t.Spawned();t.refreshed=0;}motion.Finish();
+   at+=dx;if(dx==0)y++;
+   Check("step "+dx);
+   foreach(var t in tables)t.Spawned();
+   Check("neighbour change at "+at);
+  }
+  foreach(var go in live)Grid.Objects[Grid.PosToCell(go),layer]=null;
+  foreach(var t in tables)partition.Remove(t.partitionerEntry.id);
+  Console.WriteLine("Dining table end caps, joined pair, subscriptions and heater area follow the ship OK");
+ }
  public static void Verify(){
+  EndCaps();
   ShaftRoundTrip();
   BlockedRail();
   foreach(int dx in new[]{1,-1}){
